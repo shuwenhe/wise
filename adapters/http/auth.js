@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const credentials = new WeakMap();
 const readMethods = new Set(['health.check','finance.revenue','finance.cost','finance.gross_profit','finance.gross_margin','finance.net_profit','finance.cash_flow','finance.receivables','analytics.kpi','analytics.compare_periods','analytics.trends','decisions.history']);
 function audit(result, actor, tenant, method) {
   try {
@@ -40,7 +41,9 @@ function authenticate(req) {
     const keys=loadKeys(process.env.WISE_API_KEYS_FILE || ''); let found=null;
     for(const k of keys) { const equal=crypto.timingSafeEqual(digest,Buffer.from(k.sha256,'hex')); if(equal) found=k; }
     if(!found || Date.parse(found.expires_at)<=Date.now()) { audit('authentication_failed'); return null; }
-    return {id:found.id,role:found.role,tenant:found.tenant_id};
+    const identity=Object.freeze({id:found.id,role:found.role,tenant:found.tenant_id});
+    credentials.set(identity,digest);
+    return identity;
   } catch { audit('authentication_failed'); return null; }
 }
 function authorize(identity,method) {
@@ -51,4 +54,17 @@ function authorize(identity,method) {
   const logged=audit(permitted?'authorized':'authorization_denied',identity.id,tenant,permitted?method:null);
   return permitted && logged;
 }
-module.exports={authenticate,authorize};
+function reauthorize(identity,method) {
+  if (identity && identity.development) return process.env.WISE_AUTH_MODE === 'development';
+  if (!identity || (process.env.WISE_AUTH_MODE || 'api_key') !== 'api_key') return false;
+  const digest=credentials.get(identity);
+  if (!digest) return false;
+  try {
+    const keys=loadKeys(process.env.WISE_API_KEYS_FILE || '');
+    let found=null;
+    for (const key of keys) if (crypto.timingSafeEqual(digest,Buffer.from(key.sha256,'hex'))) found=key;
+    if (!found || Date.parse(found.expires_at)<=Date.now() || found.id!==identity.id || found.role!==identity.role || found.tenant_id!==identity.tenant) return false;
+    return authorize(identity,method);
+  } catch { return false; }
+}
+module.exports={authenticate,authorize,reauthorize};

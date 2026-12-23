@@ -1,0 +1,14 @@
+# Native NeurX integration
+
+- **PASS (protocol stub only)**: `node tests/neurx/e2e_native_protocol.test.js` reports 10/10 protocol checks, including no silent fallback. This is not model inference.
+- **PASS (historical evidence)**: `reports/WISE_NATIVE_E2E_ACCEPTANCE.md` records an earlier real Qwen3.6 WISE inference. It is prior evidence, not a new run of this mission phrase.
+- **BLOCKED (current real inference)**: an existing `neurx_serve` was found bound to localhost port 18973, with the intended model path and 11,704 MiB GPU allocation. The previously documented `/tmp/neurx_wise_e2e.env` is absent, and the current protected credential-file path is unknown. The user was asked for the path only. No credential was read from another process, and no competing server was launched.
+- **NOT RUN**: current mission phrase, current authenticated endpoint/model verification, end-to-end cancellation, timeout and GPU cleanup. The existing server was not started by this mission and was not stopped.
+
+Resource observation: RTX 4060 Ti, 16,380 MiB total, 2,763 MiB free; RAM 24 GiB available; disk 362 GiB available; model directory 75 GiB. NeurX binary SHA-256 `b2d4ce05385aba7779c38516657456b36fa77f687ffbb6b5f3602844eb499385`; model config SHA-256 `93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99`; gateway source SHA-256 `f0eff3e5949dd7f046248184db7f6027b0d470bab2bb98c55c5f91f17da75092`; source Git HEAD `7a2e76551616662fa4bbf2b676426013cae58ca4`. A matching binary hash reproduces the earlier report's fingerprint; it does not independently establish source-to-binary provenance. Earlier safety evidence identifies partial CUDA ledger coverage and blocked TSan/Compute Sanitizer.
+
+## Final-completion mission update
+
+**PASS**: With the existing live process credential used privately, a WISE adapter configured with a fresh owner-only test credential received HTTP 200 for `Reply with exactly: WISE_PHASE12_NATIVE_NEURX_PASS`. Response content matched exactly, backend was `native-neurx`, model was `neurx-qwen3.6-35b-a3b`, both request IDs were `wise-phase12-mission`, and elapsed time was 30,001 ms. This was real inference on the already-running model, not the stub. `/health` rejected an invalid native bearer key with 401. See `PHASE12_CREDENTIAL_DISCOVERY.md`.
+
+**BLOCKED / NOT RUN**: The cancellation harness checked the shared gateway's idle condition and found `neurx_active_requests=1`, `neurx_queued_requests=0`; it aborted before submitting any test or cancellation request. Do not disturb unrelated work. Queued and running cancellation, post-cancellation health and follow-up success remain unverified in this mission. Full GPU cleanup on service shutdown is not verified because this mission did not own or stop the existing service. The prior historical GPU cleanup evidence remains historical.

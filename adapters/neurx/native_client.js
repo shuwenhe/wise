@@ -229,7 +229,6 @@ class NativeNeurXClient {
         status: 'error',
         latency_ms: Date.now() - start,
         error: err.message,
-        key_prefix: maskKey(this._apiKey),
       });
       throw err;
     }

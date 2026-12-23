@@ -12,6 +12,7 @@ for i in $(seq 1 60); do if docker exec "$container_id" pg_isready -q -U postgre
 [[ "$ready" == true ]] || { echo 'PostgreSQL failed to start' >&2; exit 1; }
 docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/migrations/001_initial.sql" >/dev/null
 docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/migrations/002_financial_adjustments.sql" >/dev/null
+docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/migrations/003_decision_events.sql" >/dev/null
 docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/roles/wise_app.sql" >/dev/null
 docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null <<'SQL'
 CREATE ROLE wise_worker LOGIN PASSWORD 'ephemeral-test-only' NOSUPERUSER NOBYPASSRLS;
@@ -42,6 +43,7 @@ export WISE_DATABASE_URL="postgresql://wise_worker:ephemeral-test-only@127.0.0.1
 export WISE_TEST_SUPERUSER_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/postgres"
 node "$root/tests/db/worker-security.test.js"
 node "$root/tests/db/worker.test.js"
+node "$root/tests/db/decision-worker.test.js"
 node "$root/tests/db/transaction-timeout.test.js"
 node "$root/tests/db/finance-http.test.js"
 node "$root/tests/db/analytics.test.js"

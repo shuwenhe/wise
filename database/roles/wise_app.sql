@@ -5,3 +5,5 @@ CREATE ROLE wise_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOR
 GRANT USAGE ON SCHEMA wise TO wise_app;
 GRANT SELECT ON wise.financial_transactions TO wise_app;
 GRANT INSERT ON wise.audit_logs TO wise_app;
+-- Decision records/events are append-only for the application role.
+GRANT SELECT,INSERT ON wise.decision_records,wise.decision_events TO wise_app;

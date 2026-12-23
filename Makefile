@@ -13,6 +13,9 @@ test: build
 	WISE_AUTH_MODE=development node tests/concurrency.test.js
 	WISE_AUTH_MODE=development node tests/recovery.test.js
 	node tests/auth.test.js
+	node tests/auth-queue.test.js
+	node tests/auth-rotation-stress.test.js
+	node tests/neurx/auth-lifecycle.test.js
 clean:
 	rm -f build/wise-server
 
@@ -29,6 +32,7 @@ test-db:
 	$(S_COMPILER) build src/s/business/finance_decimal.s -o build/finance-decimal
 	node tests/db/finance_decimal.test.js
 	./tests/db/disposable.sh
+	./tests/db/decisions-schema.test.sh
 
 .PHONY: postgres-deps test-finance verify
 postgres-deps:
