@@ -112,9 +112,21 @@ async function waitPort(port, retries = 60) {
   // Check /health to confirm it's the native NeurX server
   let healthOk = false;
   try {
-    const h = await fetch(`${NEURX_BASE_URL}/health`, {signal: AbortSignal.timeout(5000)});
+    const h = await fetch(`${NEURX_BASE_URL}/health`, {
+      headers: {'Authorization': `Bearer ${NEURX_API_KEY}`},
+      signal: AbortSignal.timeout(5000),
+    });
     if (h.ok) { const b = await h.json(); healthOk = b.service === 'neurx-inference'; }
+    // Also accept a plain {"status":"healthy"} without service field
+    if (!healthOk && h.ok) { const b2 = await h.text(); healthOk = b2.includes('"healthy"') || b2.includes('neurx'); }
   } catch {}
+  if (!healthOk) {
+    // Try without auth in case this is a version that allows unauthenticated /health
+    try {
+      const h = await fetch(`${NEURX_BASE_URL}/health`, {signal: AbortSignal.timeout(5000)});
+      if (h.ok) { const b = await h.json(); healthOk = b.status === 'healthy' || b.service === 'neurx-inference'; }
+    } catch {}
+  }
   if (!healthOk) {
     skipPending(`endpoint at ${NEURX_BASE_URL} is not native NeurX (unexpected /health response)`);
   }
