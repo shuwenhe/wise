@@ -1,0 +1,9 @@
+# Phase 1.3 human approval security
+
+**BLOCKED / DISABLED:** There is no WISE human approval or rejection endpoint or S/worker action. The existing service API key remains a service identity and cannot authorize a human decision. `node tests/human-approval-disabled.test.js` passed 7 cases, covering missing/invalid credentials, analyst service keys attempting approve/reject with forged actor/tenant fields, and an absent direct route.
+
+**PASS — isolated database integrity only:** `tests/db/decisions-schema.test.sh` applies migration 004 to a disposable database, verifies no default runtime-role access, tenant RLS, append-only role permissions, a single terminal action, rejection reason, unchanged AI analysis and atomic audit rollback. `tests/db/human-review-race.test.js` uses two PostgreSQL transactions and a lock barrier to show that conflicting approve/reject inserts produce exactly one review and one audit record. These tests use an explicitly granted disposable test role and do not establish identity verification or enable approval.
+
+**PENDING:** Wire a verified external human identity to an internal active user and tenant; authorize a configured approver role/scope; implement execution-time revalidation, request validation and transaction control; expose retrieval and human actions; test actual endpoints for forged actor/tenant, missing decision, replay, duplicate rejection, cross-tenant requests, and concurrent actions. The unique terminal-review constraint is a database integrity primitive, not a complete optimistic-concurrency API.
+
+**NOT RUN:** Real Entra user, deployed permissions, live identity outage/key rotation, end-to-end approval and rejection, or independent security assessment. Do not grant the staged review table to the runtime role until those requirements are met.

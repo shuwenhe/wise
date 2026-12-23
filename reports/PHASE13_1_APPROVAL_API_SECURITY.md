@@ -1,0 +1,9 @@
+# Phase 1.3.1 — Approval API security
+
+**PASS — disabled route tests:** `node tests/human-approval-disabled.test.js` passes 14 cases. The prepared `POST /api/v1/decisions/approve` and `/api/v1/decisions/reject` routes return 401 without valid existing service authentication and 503 for an authenticated service key; they drain the request without using actor, tenant or role fields, invoking the human verifier, or writing to the database. Invalid bearer strings are rejected. Development mode and attempts to set enablement flags true still cannot enable the routes. A service key is not treated as a human identity. RPC approval/rejection methods remain denied.
+
+**PASS — isolated database integrity:** `./tests/db/decisions-schema.test.sh` checks that the runtime role has no access to the staged human-review table, and exercises tenant RLS, one terminal review, required rejection reason, immutable application-role permissions and audit rollback with a specially granted disposable test role. `tests/db/human-review-race.test.js`, run within `make verify`, uses a PostgreSQL lock barrier to test conflicting approve/reject writes: one terminal record and one audit event. These do not test an actual API review flow.
+
+**BLOCKED / DISABLED:** The routes do not yet authenticate an Entra access token or execute a review transaction; an OIDC bearer is not accepted by the current service-key gate. No production user role, tenant ownership, account state, pending decision and audit transition are checked in one transaction because no execution path is enabled. Do not grant the runtime role review-table access. The current fixed 401/503 responses are a readiness stub, not a production approval API.
+
+**NOT RUN:** Real human approval/rejection, endpoint-level replay/race tests, real-provider outage/key rotation and independent security review.

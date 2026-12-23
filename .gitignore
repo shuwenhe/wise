@@ -6,3 +6,5 @@
 .env.neurx
 .env.neurx.local
 *.env.local
+
+/adapters/http/node_modules/

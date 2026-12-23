@@ -1,0 +1,5 @@
+# Phase 2.1 — Native NeurX acceptance
+
+**PASS (protocol stub only):** `node tests/neurx/e2e_native_protocol.test.js` passed 10 assertions, including request ID propagation, bearer behavior and no silent fallback. The evidence pipeline's disposable integration test also uses a protocol stub; this is not real inference.
+
+**FAIL / BLOCKED (real inference):** One synthetic evidence prompt was sent to the existing native service with the configured Qwen3.6-35B-A3B model and a 120000 ms timeout. The request timed out without a model response; numerical validation and model identity could not be accepted. Before the test, service metrics showed zero active and queued requests. A cancellation request for the specific test request returned HTTP 202. A subsequent metrics read initially reported one active request; a later read reported zero active and zero queued. A successful subsequent inference is **NOT VERIFIED**. No service was restarted, reconfigured or replaced, and no competing GPU workload was launched. Do not infer a real business result from the synthetic prompt.

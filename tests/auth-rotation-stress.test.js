@@ -11,14 +11,14 @@ function setClock(t){fs.writeFileSync(clock,String(Date.parse(t)))}
 async function port(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let p=s.address().port;await new Promise(r=>s.close(r));return p}
 async function worker(tenant){
  const p=await port();let log='',listeners=[];
- const proc=spawn(process.execPath,[path.resolve(__dirname,'../adapters/http/server.js')],{env:{...process.env,PORT:String(p),WISE_AUTH_MODE:'api_key',WISE_API_KEYS_FILE:file,WISE_TENANT_ID:tenant,WISE_MAX_QUEUE:'256',WISE_TIMEOUT_MS:'30000',WISE_BINARY:path.resolve(__dirname,'fixtures/auth-barrier-worker.js'),WISE_TEST_CLOCK_FILE:clock,NODE_OPTIONS:`--require=${path.resolve(__dirname,'fixtures/auth-clock.js')}`},stdio:['ignore','ignore','pipe']});
+ const proc=spawn(process.execPath,[path.resolve(__dirname,'../adapters/http/server.js')],{env:{...process.env,PORT:String(p),WISE_AUTH_MODE:'api_key',WISE_API_KEYS_FILE:file,WISE_TENANT_ID:tenant,WISE_MAX_QUEUE:'1024',WISE_TIMEOUT_MS:'30000',WISE_BINARY:path.resolve(__dirname,'fixtures/auth-barrier-worker.js'),WISE_TEST_CLOCK_FILE:clock,NODE_OPTIONS:`--require=${path.resolve(__dirname,'fixtures/auth-clock.js')}`},stdio:['ignore','ignore','pipe']});
  proc.stderr.on('data',chunk=>{log+=chunk;for(const f of [...listeners])f()});
  function barrier(predicate){return new Promise((resolve,reject)=>{let timer=setTimeout(()=>{listeners=listeners.filter(x=>x!==check);reject(Error('barrier timed out'))},20000);function check(){if(predicate()){clearTimeout(timer);listeners=listeners.filter(x=>x!==check);resolve()}}listeners.push(check);check()})}
  await new Promise((resolve,reject)=>{let n=0;function tick(){let s=net.connect(p,'127.0.0.1');s.on('connect',()=>{s.destroy();resolve()});s.on('error',()=>++n>100?reject(Error('startup failed')):setTimeout(tick,10))}tick()});
  return {proc,barrier,log:()=>log,request:(key,id,signal)=>fetch(`http://127.0.0.1:${p}/api/v1/rpc`,{method:'POST',headers:{authorization:'Bearer '+key},body:JSON.stringify({id,method:'health.check',params:{}}),signal}),child:()=>Number(fs.readFileSync(`/proc/${proc.pid}/task/${proc.pid}/children`,'utf8').trim().split(/\s+/)[0])};
 }
 (async()=>{
- const perTenant=100,cancelPerTenant=10,workers=[];let rejected=0,cancelled=0,executed=0,unexpected=0,violations=0,tenantViolations=0;
+ const perTenant=500,cancelPerTenant=50,workers=[];let rejected=0,cancelled=0,executed=0,unexpected=0,violations=0,tenantViolations=0;
  setClock('2028-01-01T00:00:00Z');keys([rec(tokens[0],tenants[0],'old-a'),rec(tokens[1],tenants[1],'old-b')]);
  try{
   workers.push(await worker(tenants[0]),await worker(tenants[1]));
@@ -38,8 +38,10 @@ async function worker(tenant){
   for(const p of held)assert.equal((await p).status,200);
   for(const group of pending)for(const p of group){const x=await p;if(x.status===401)rejected++;else if(x.error==='AbortError')cancelled++;else if(x.status===200){executed++;violations++}else unexpected++}
   assert.equal(rejected,2*(perTenant-cancelPerTenant));assert.equal(cancelled,2*cancelPerTenant);assert.equal(executed,0);assert.equal(unexpected,0);
+  for(const w of workers)assert.doesNotMatch(w.log(),/WORKER_EXECUTED queued-/,'no canceled or rejected queued request may reach the backend');
   for(let i=0;i<2;i++){const token=i?tokens[4]:tokens[3];assert.equal((await workers[i].request(token,'recovery-'+i)).status,200);const cross=await workers[1-i].request(token,'cross-'+i);if(cross.status!==403)tenantViolations++}
   assert.equal(tenantViolations,0);
+  for(const w of workers){await w.barrier(()=>w.log().includes('WORKER_EXECUTED recovery-'));assert.doesNotMatch(w.log(),/WORKER_EXECUTED queued-/,'no canceled or rejected queued request may reach the backend');}
   console.log(JSON.stringify({status:'PASS',workers:2,tenants:2,queued_submitted:2*perTenant,queued_executed:executed,queued_rejected:rejected,client_cancelled:cancelled,authorization_violations:violations,tenant_isolation_violations:tenantViolations,unexpected_failures:unexpected,recovery_successes:2,already_executing_completions:2}));
  }finally{workers.forEach(w=>w.proc.kill('SIGTERM'));fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

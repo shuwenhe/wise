@@ -1,0 +1,7 @@
+# Phase 1.3.1 — User and tenant mapping
+
+**PASS — synthetic isolation:** The mapping file must be a regular, owner-only, process-owned, bounded file and cannot be a symlink. A matching entry specifies Entra tenant, object ID, subject, WISE tenant/user, boolean active status, `approver` role and `decision.approve` permission. The isolated verifier additionally requires a trusted callback to return the same WISE user and tenant with `active: true` and `approvalRole: approver`; missing, inactive, revoked, mismatched or unavailable mappings/accounts fail closed. The mapping is reread after the callback, and expiry is rechecked. `node tests/human-auth.test.mjs` covers these cases, including revocation and expiry during lookup.
+
+**BLOCKED:** No administrator-verified real mappings or authoritative active-account source are configured. The callback in tests is synthetic; it is not a database integration or evidence of current Entra user status. No automatic user creation or permission assignment was added.
+
+**PENDING before enablement:** Specify and implement a trusted, auditable administrator process for Entra-to-WISE identity and approver assignments; confirm an authoritative source for both disabled WISE accounts and external identity revocation; recheck current mapping, tenant, account and role in the same transaction that writes the review. The verifier's in-memory lookup and file snapshot alone do not provide transaction-time revocation guarantees.

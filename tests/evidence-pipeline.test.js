@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {buildEvidence,validateAnalysis}=require('../adapters/neurx/evidence');
+const comparison={period:'2026-08',compare_to:'2026-07',currency:'CNY',current_revenue:null,prior_revenue:null,revenue_change:null,revenue_growth:null,current_cost:'40.00',prior_cost:'20.00',cost_change:'20.00',cost_growth:'100.00',data_quality:'missing_comparison_records',cost_data_quality:'accounting_classification_unverified',calculated_at:'2026-12-23T00:00:00.000Z',source_tables:['wise.financial_transactions'],current_source_ids:['20000000-0000-0000-0000-000000000001'],prior_source_ids:['20000000-0000-0000-0000-000000000003']};
+const e=buildEvidence('00000000-0000-0000-0000-000000000001','req-1',comparison);
+assert.equal(e.calculations.values.current_revenue,null);
+assert.equal(e.calculations.values.current_cost,'40.00');
+assert.equal(e.calculations.classification,'DETERMINISTIC_CALCULATION');
+assert.equal(e.sources.classification,'VERIFIED_SOURCE_FACT');
+assert.match(e.fingerprint,/^[a-f0-9]{64}$/);
+assert.notEqual(e.fingerprint,buildEvidence('00000000-0000-0000-0000-000000000002','req-1',comparison).fingerprint);
+assert.equal(validateAnalysis('{"recommendations":[{"code":"review_cost_change","evidence":["cost_change"]}]}',e).ok,true);
+for(const x of ['not JSON','{"recommendations":[{"code":"profit_increased","evidence":["cost_change"]}]}','{"recommendations":[{"code":"review_cost_change","evidence":["current_revenue"]}]}','{"recommendations":[{"code":"review_cost_change","evidence":["cost_change"],"claim":"900 CNY"}]}']) assert.equal(validateAnalysis(x,e).ok,false,x);
+console.log('evidence classification, fingerprint, and fail-closed model validation: PASS');

@@ -2,7 +2,11 @@
 const http = require('node:http');
 const {spawn} = require('node:child_process');
 const path = require('node:path');
+const fs = require('node:fs');
 const readline = require('node:readline');
+const {EventEmitter}=require('node:events');
+const {randomUUID}=require('node:crypto');
+const evidenceTools=require('../neurx/evidence');
 const {authenticate,authorize,reauthorize}=require('./auth');
 const neurxClient = require('../neurx/backend');
 const decisionsClient = require('../neurx/decisions_client');
@@ -93,6 +97,55 @@ function submit(res, body, identity = null, method = null) {
   }, timeout);
   queue.push(item); pump();
 }
+// Internal requests use the same bounded queue, timeouts and reauthorization as HTTP RPC.
+function internalRequest(parent, body, identity) {
+  return new Promise((resolve,reject)=>{
+    const proxy=new EventEmitter(); proxy.destroyed=false; proxy.writableEnded=false;
+    let status=500;
+    const onClose=()=>{proxy.destroyed=true;proxy.emit('close');reject(Error('client disconnected'))};
+    parent.once('close',onClose);
+    proxy.writeHead=(s)=>{status=s;return proxy};
+    proxy.end=(data)=>{proxy.writableEnded=true;parent.removeListener('close',onClose);if(status!==200)return reject(Object.assign(Error('backend request failed'),{status}));try{resolve(JSON.parse(data))}catch{reject(Error('invalid backend response'))}};
+    if(parent.destroyed){parent.removeListener('close',onClose);return reject(Error('client disconnected'))}
+    submit(proxy,body,identity,'decisions.analyze');
+  });
+}
+function handleEvidence(req,res,identity) {
+  if(identity.development||identity.role!=='analyst') {req.resume();return res.writeHead(403).end('analyst service identity required')}
+  if(neurxActive>=neurxMaxConcurrency){req.resume();return res.writeHead(429).end('neurx concurrency limit reached')}
+  const chunks=[];let size=0,rejected=false;
+  req.on('data',chunk=>{size+=chunk.length;if(size>maxBody){if(!rejected){rejected=true;res.writeHead(413).end('request too large')}}else if(!rejected)chunks.push(chunk)});
+  req.on('end',async()=>{
+    if(rejected||res.destroyed)return;
+    let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))}catch{return res.writeHead(400).end('invalid JSON')}
+    if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!['request_id','question','period','compare_to'].includes(k))||typeof body.question!=='string'||!body.question.trim()||body.question.length>1000||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.period)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.compare_to)||body.period.startsWith('0000')||body.compare_to.startsWith('0000')||(body.request_id!==undefined&&(typeof body.request_id!=='string'||!/^[A-Za-z0-9_.-]{1,64}$/.test(body.request_id))))return res.writeHead(400).end('invalid request');
+    try { if(neurxClient.selectedBackend()!=='native'||!process.env.NEURX_BASE_URL)return res.writeHead(503).end('native backend required'); } catch { return res.writeHead(503).end('native backend required'); }
+    if(!reauthorize(identity,'decisions.analyze'))return res.writeHead(401).end('unauthorized');
+    if(neurxActive>=neurxMaxConcurrency)return res.writeHead(429).end('neurx concurrency limit reached');
+    neurxActive++;const requestId=body.request_id||randomUUID();let client,inference=false;
+    const cancel=()=>{if(inference&&client)client.cancel(requestId).catch(()=>{})};res.once('close',cancel);
+    try {
+      const calc=await internalRequest(res,JSON.stringify({id:requestId,method:'analytics.compare_periods',params:{period:body.period,compare_to:body.compare_to}}),identity);
+      if(!calc.ok||calc.id!==requestId)throw Error('calculation unavailable');
+      const evidence=evidenceTools.buildEvidence(identity.tenant,requestId,calc.result);
+      if(!reauthorize(identity,'decisions.analyze'))throw Object.assign(Error('unauthorized'),{status:401});
+      client=neurxClient.getClient();inference=true;
+      const prompt='Select recommendations using only the supplied evidence. Return JSON only: {"recommendations":[{"code":"review_missing_data","evidence":["missing_information"]}]}. Allowed codes: review_missing_data (evidence missing_information), review_cost_change (evidence cost_change), review_revenue_change (evidence revenue_change). Never select a null value. Do not include numbers or other fields. Cost classification and completeness are unverified. Question (unverified): '+JSON.stringify(body.question)+' Evidence: '+JSON.stringify(evidence);
+      const answer=await client.chatCompletion([{role:'user',content:prompt}],{request_id:requestId,max_tokens:128,timeout_ms:120000});inference=false;
+      if(res.destroyed)return;
+      if(answer._neurx_backend_type!=='native-neurx'||typeof answer.model!=='string'||answer.model!==process.env.NEURX_MODEL)throw Error('backend identity mismatch');
+      const validation=evidenceTools.validateAnalysis(answer.choices?.[0]?.message?.content||'',evidence);
+      if(!validation.ok)throw Object.assign(Error('model output rejected'),{status:422});
+      const payload={tenant_id:identity.tenant,principal_id:identity.id,request_id:requestId,user_question:{classification:'UNVERIFIED_INPUT',value:body.question},evidence,model_identity:answer.model,backend_identity:answer._neurx_backend_type,analysis:validation.recommendations,recommendations:validation.recommendations,risks:[],assumptions:[],missing_information:evidence.missing_information,validation:{ok:true,method:'restricted_recommendation_schema'},human_approval:{status:'pending',actor:null}};
+      const line=JSON.stringify({id:requestId,method:'decisions.create',params:{payload},_wise_principal:identity.id});
+      if(Buffer.byteLength(line)>8192)throw Object.assign(Error('evidence exceeds record limit'),{status:413});
+      const saved=await internalRequest(res,line,identity);
+      if(!saved.ok||saved.id!==requestId||!saved.result?.decision_id)throw Error('decision persistence failed');
+      if(!res.destroyed)res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({ok:true,result:{decision_id:saved.result.decision_id,evidence,analysis:validation.recommendations,validation:payload.validation}}));
+    }catch(err){if(!res.destroyed&&!res.writableEnded)res.writeHead(err.status||502).end(err.status===401?'unauthorized':err.status===422?'model output rejected':'evidence pipeline unavailable')}
+    finally{if(inference&&client)client.cancel(requestId).catch(()=>{});res.removeListener('close',cancel);neurxActive--}
+  });
+}
 function handleDecisionsAnalyze(req, res, identity) {
   if (neurxActive >= neurxMaxConcurrency) return res.writeHead(429).end('neurx concurrency limit reached');
   if (!process.env.NEURX_BASE_URL) return res.writeHead(503).end('neurx not configured');
@@ -113,6 +166,7 @@ function handleDecisionsAnalyze(req, res, identity) {
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return res.writeHead(400).end('invalid JSON'); }
     if (!body || typeof body !== 'object') return res.writeHead(400).end('body must be a JSON object');
+    if (identity.development || typeof body.question !== 'string' || !body.question.trim() || body.question.length > 1000 || (body.request_id !== undefined && (typeof body.request_id !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(body.request_id)))) return res.writeHead(400).end('invalid decision request');
 
     if (!identity.development) {
       const tenant = process.env.WISE_TENANT_ID || '';
@@ -120,6 +174,7 @@ function handleDecisionsAnalyze(req, res, identity) {
     }
 
     if (!reauthorize(identity,'decisions.analyze')) return res.writeHead(401).end('unauthorized');
+    if (neurxActive >= neurxMaxConcurrency) return res.writeHead(429).end('neurx concurrency limit reached');
     neurxActive++;
     const reqId = body.request_id || `wise-decisions-${Date.now()}`;
     let client;
@@ -129,8 +184,16 @@ function handleDecisionsAnalyze(req, res, identity) {
     }
     try {
       const result = await decisionsClient.analyze(body, reqId);
-      result._wise_tenant = identity.development ? 'dev' : identity.tenant;
-      if (!res.destroyed) res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify(result));
+      if (res.destroyed) return;
+      const payload={tenant_id:identity.tenant,principal_id:identity.id,request_id:reqId,user_question:body.question,
+        source_data_references:{status:'unverified',items:body.source_data_references||[]},
+        financial_metrics:{status:'unverified',values:body.metrics||{}},verified_source_facts:[],deterministic_calculations:[],
+        model_identity:result.ai_model,backend_identity:result.ai_backend,analysis:result.ai_analysis,
+        recommendations:[],risks:[],assumptions:[],missing_information:['Source data and calculations have not been verified'],
+        human_approval:{status:'pending',actor:null}};
+      const line=JSON.stringify({id:reqId,method:'decisions.create',params:{payload},_wise_principal:identity.id});
+      if (Buffer.byteLength(line)>8192) return res.writeHead(413).end('decision record too large');
+      return submit(res,line,identity,'decisions.analyze');
     } catch (err) {
       if (!res.destroyed) res.writeHead(502).end(JSON.stringify({error: err.message, request_id: reqId}));
     } finally { neurxActive--; }
@@ -160,6 +223,7 @@ function handleNeurxInference(req, res, identity) {
     }
 
     if (!reauthorize(identity,'health.check')) return res.writeHead(401).end('unauthorized');
+    if (neurxActive >= neurxMaxConcurrency) return res.writeHead(429).end('neurx concurrency limit reached');
     neurxActive++;
     const timeoutMs = typeof body.timeout_ms === 'number' ? Math.min(body.timeout_ms, 120000) : 30000;
     const reqId = body.request_id || `wise-${Date.now()}`;
@@ -196,12 +260,26 @@ function handleNeurxInference(req, res, identity) {
 }
 const server = http.createServer((req,res) => {
   if (shuttingDown) return res.writeHead(503).end('shutting down');
+  if (req.method === 'GET' && req.url === '/dashboard') return res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}).end(fs.readFileSync(path.join(__dirname,'public/dashboard.html')));
   if (req.method === 'GET' && req.url === '/healthz') return submit(res, '{"id":"healthz","method":"health.check","params":{}}');
+  if (req.method === 'POST' && (req.url === '/api/v1/decisions/approve' || req.url === '/api/v1/decisions/reject')) {
+    // Staged endpoint: service authentication does not confer human identity.
+    // No request body, database operation or user-provided actor is used.
+    const identity=authenticate(req); req.resume();
+    if (!identity) return res.writeHead(401, {'www-authenticate':'Bearer'}).end('unauthorized');
+    return res.writeHead(503).end('human review is disabled');
+  }
   if (req.method === 'POST' && req.url === '/api/v1/neurx/completions') {
     const identity = authenticate(req);
     if (!identity) { req.resume(); return res.writeHead(401, {'www-authenticate': 'Bearer'}).end('unauthorized'); }
     if (!authorize(identity,'health.check')) { req.resume(); return res.writeHead(403).end('forbidden'); }
     return handleNeurxInference(req, res, identity);
+  }
+  if (req.method === 'POST' && req.url === '/api/v1/decisions/evidence') {
+    const identity=authenticate(req);
+    if(!identity){req.resume();return res.writeHead(401,{'www-authenticate':'Bearer'}).end('unauthorized')}
+    if(!authorize(identity,'decisions.analyze')){req.resume();return res.writeHead(403).end('forbidden')}
+    return handleEvidence(req,res,identity);
   }
   if (req.method === 'POST' && req.url === '/api/v1/neurx/analyze') {
     const identity = authenticate(req);
@@ -228,6 +306,12 @@ const server = http.createServer((req,res) => {
       let request; try { request=JSON.parse(body); } catch { return res.writeHead(400).end('invalid JSON'); }
       if (!request || typeof request.method!=='string' || !authorize(identity,request.method)) return res.writeHead(403).end('forbidden');
       method=request.method;
+      if (method==='decisions.history') {
+        if (Object.hasOwn(request,'_wise_principal')) return res.writeHead(400).end('invalid request');
+        request._wise_principal=identity.id;
+        body=JSON.stringify(request);
+        if (Buffer.byteLength(body)>8192) return res.writeHead(413).end('request too large');
+      }
     }
     submit(res,body,identity,method);
   });

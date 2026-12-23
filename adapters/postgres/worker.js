@@ -13,7 +13,7 @@ async function connect(){
  if(!process.env.WISE_DATABASE_URL)throw Error('database configuration unavailable');
  const c=new Client({connectionString:process.env.WISE_DATABASE_URL,connectionTimeoutMillis:3000,query_timeout:4000,statement_timeout:3000,idle_in_transaction_session_timeout:5000,application_name:'wise-db-worker'});
  c.on('error',()=>{disconnect().finally(()=>process.exit(1))});
- try {await c.connect();const r=await c.query("SELECT r.rolsuper,r.rolbypassrls,EXISTS (SELECT 1 FROM pg_class c WHERE c.oid IN ('wise.financial_transactions'::regclass,'wise.audit_logs'::regclass) AND pg_has_role(current_user,c.relowner,'MEMBER')) AS owns_table,EXISTS (SELECT 1 FROM pg_roles p WHERE (p.rolsuper OR p.rolbypassrls) AND pg_has_role(current_user,p.oid,'MEMBER')) AS privileged_member FROM pg_roles r WHERE r.rolname=current_user");if(r.rows.length!==1||r.rows[0].rolsuper||r.rows[0].rolbypassrls||r.rows[0].owns_table||r.rows[0].privileged_member)throw Error('unsafe database role');client=c} catch(e){try{await c.end()}catch{};throw e}
+ try {await c.connect();const r=await c.query("SELECT r.rolsuper,r.rolbypassrls,EXISTS (SELECT 1 FROM pg_class c WHERE c.oid IN ('wise.financial_transactions'::regclass,'wise.audit_logs'::regclass,'wise.decision_records'::regclass,'wise.decision_events'::regclass) AND pg_has_role(current_user,c.relowner,'MEMBER')) AS owns_table,EXISTS (SELECT 1 FROM pg_roles p WHERE (p.rolsuper OR p.rolbypassrls) AND pg_has_role(current_user,p.oid,'MEMBER')) AS privileged_member FROM pg_roles r WHERE r.rolname=current_user");if(r.rows.length!==1||r.rows[0].rolsuper||r.rows[0].rolbypassrls||r.rows[0].owns_table||r.rows[0].privileged_member)throw Error('unsafe database role');client=c} catch(e){try{await c.end()}catch{};throw e}
 }
 async function execute(m){
  if(!m||typeof m.id!=='string'||!/^\d{1,20}$/.test(m.id)||typeof m.op!=='string')throw Error('invalid message');
@@ -43,7 +43,8 @@ async function execute(m){
   return {decision_id:decisionId};
  }
  if(m.op==='decision_get'){
-  if(typeof m.decision_id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(m.decision_id))throw Error('invalid decision id');
+  if(typeof m.principal!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(m.principal)||typeof m.decision_id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(m.decision_id))throw Error('invalid decision read');
+  await client.query('INSERT INTO wise.audit_logs(id,company_id,action,metadata) VALUES($1,$2,$3,$4::jsonb)',[randomUUID(),transactionTenant,'decision.read',JSON.stringify({decision_id:m.decision_id,principal_id:m.principal})]);
   const r=await client.query('SELECT id::text,company_id::text,payload,created_at,updated_at FROM wise.decision_records WHERE id=$1',[m.decision_id]);
   if(!r.rows.length)return {record:null};
   const e=await client.query('SELECT id::text,event_type,principal_id,created_at FROM wise.decision_events WHERE decision_id=$1 ORDER BY created_at,id LIMIT 501',[m.decision_id]);

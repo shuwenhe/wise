@@ -1,13 +1,13 @@
 # Credential rotation stress
 
-**PASS**: `node tests/auth-rotation-stress.test.js` exits 0. It starts two isolated WISE HTTP adapters, each with one serialized S-worker fixture and a distinct configured tenant. The test injects a clock, uses worker and authorization-event barriers, and submits requests simultaneously; no fixed sleep is used to synchronize rotation or queue execution. It performs repeated atomic credential-file replacements, revocation and expiry before releasing the held workers. Each adapter has its own queue and worker; this is not simultaneous execution inside one S process.
+**PASS**: `node tests/auth-rotation-stress.test.js` exits 0. It starts two isolated WISE HTTP adapters, each with one serialized S-worker fixture and a distinct configured tenant. The test injects a clock, uses worker and authorization-event barriers, and submits requests simultaneously; no fixed sleep is used to synchronize rotation or queue execution. The worker logs actual execution, and recovery barriers verify that neither rejected nor client-canceled queued work reached the backend. It performs repeated atomic credential-file replacements, revocation and expiry before releasing the held workers. Each adapter has its own queue and worker; this is not simultaneous execution inside one S process.
 
 | Measure | Result |
 | --- | ---: |
-| Queued requests submitted | 200 |
+| Queued requests submitted | 1,000 |
 | Queued requests executed after the pre-dispatch credential change | 0 |
-| Queued requests rejected (HTTP 401) | 180 |
-| Client cancellations | 20 |
+| Queued requests rejected (HTTP 401) | 900 |
+| Client cancellations | 100 |
 | Authorization violations | 0 |
 | Tenant-isolation violations | 0 |
 | Unexpected failures | 0 |

@@ -1,6 +1,6 @@
 # Phase 1.2 remaining work
 
-1. Test NeurX request-body limits, concurrency and cancellation with a real endpoint.
-2. Implement transactional, tenant-isolated AI decision records with verified-source provenance, clear AI/human distinctions and durable audit history.
-3. With the existing server owner's protected credential-file path, validate permissions, identity and readiness; run the exact mission phrase through WISE with a bounded request. Do not start a competing GPU process. Verify cancellation and timeouts separately; do not stop a service owned by another session without coordination.
-4. Repeat the full regression suite, obtain independent security review, and update acceptance only from current reproducible evidence.
+1. Configure the selected external identity provider: obtain the issuer URL, audience/client ID, and whether identity is verified by WISE or an existing trusted gateway. Implement verified human attribution and explicitly authorized approval/rejection events; test issuer, audience, expiry, role, tenant binding and audit history. Until then approval/rejection remains disabled.
+2. Add decision listing/pagination and a documented retention and backup policy. Validate records against real model output without upgrading unverified caller-supplied metrics into facts.
+3. Verify WISE HTTP client-disconnect cancellation propagation and complete GPU release using a separately controlled test service or a scheduled service window. Current direct gateway cancellation and stable resident allocation do not prove those behaviors.
+4. Review group access to `/etc/neurx/neurx.env`, perform an independent security review, and rerun the complete regression and acceptance suite. Do not mark Phase 1.2 complete until the remaining requirements are satisfied.

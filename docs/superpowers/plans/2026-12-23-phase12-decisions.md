@@ -10,11 +10,11 @@
 
 ## Work
 
-- [ ] Test and add deterministic migration/rollback and tenant-scoped append-only record and history storage.
-- [ ] Test and add fixed DB worker operations, bounded validation, correlation and transactional audit.
-- [ ] Test and add S-native record create/retrieval dispatch with immutable authenticated principal context.
-- [ ] Integrate the existing AI analysis route with persistence; preserve user-supplied metrics as unverified, enforce fail-closed persistence and reauthorization.
+- [x] Test and add deterministic migration/rollback and tenant-scoped append-only record and history storage.
+- [x] Test and add fixed DB worker operations, bounded validation, correlation and transactional audit.
+- [x] Test and add S-native record create/retrieval dispatch with immutable authenticated principal context.
+- [x] Integrate the existing AI analysis route with persistence; preserve user-supplied metrics as unverified, enforce fail-closed persistence and reauthorization.
 - [ ] Implement verified external human identity and approval/rejection only when the issuer, audience and trust boundary are known; otherwise remain disabled.
-- [ ] Run disposable PostgreSQL, RLS, authorization, runtime and regression tests and report gaps.
+- [x] Run disposable PostgreSQL, RLS, authorization, runtime and regression tests and report gaps.
 
 **Review focus:** Tenant substitution, forged principal, revoked/expired key at dispatch, SQL injection or oversized input, duplicate IDs, transaction rollback, inaccessible records, forged human approval, unsupported provenance claims, error and secret redaction.

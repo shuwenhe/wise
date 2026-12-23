@@ -7,10 +7,11 @@ const assert=require('node:assert/strict'),{spawn}=require('node:child_process')
  try{
   assert.equal((await call('begin',{tenant:a})).ok,true);
   const c=await call('decision_create',{principal:'analyst-service',payload:{request_id:'req-1',user_question:'Explain',analysis:'AI generated',source_status:'unverified'}});assert.equal(c.ok,true,JSON.stringify(c));assert.match(c.decision_id,/^[0-9a-f-]{36}$/);assert.equal((await call('commit')).ok,true);
-  assert.equal((await call('begin',{tenant:a})).ok,true);const found=await call('decision_get',{decision_id:c.decision_id});assert.equal(found.ok,true);assert.equal(found.record.payload.analysis,'AI generated');assert.equal(found.record.events.length,1);assert.equal(found.record.events[0].principal_id,'analyst-service');assert.equal((await call('commit')).ok,true);
-  assert.equal((await call('begin',{tenant:b})).ok,true);const hidden=await call('decision_get',{decision_id:c.decision_id});assert.equal(hidden.ok,true);assert.equal(hidden.record,null);assert.equal((await call('commit')).ok,true);
+  assert.equal((await call('begin',{tenant:a})).ok,true);const found=await call('decision_get',{principal:'analyst-service',decision_id:c.decision_id});assert.equal(found.ok,true);assert.equal(found.record.payload.analysis,'AI generated');assert.equal(found.record.events.length,1);assert.equal(found.record.events[0].principal_id,'analyst-service');assert.equal((await call('commit')).ok,true);
+  assert.equal((await call('begin',{tenant:b})).ok,true);const hidden=await call('decision_get',{principal:'analyst-service',decision_id:c.decision_id});assert.equal(hidden.ok,true);assert.equal(hidden.record,null);assert.equal((await call('commit')).ok,true);
   assert.equal((await call('begin',{tenant:a})).ok,true);const rolled=await call('decision_create',{principal:'analyst-service',payload:{request_id:'rollback'}});assert.equal(rolled.ok,true);assert.equal((await call('rollback')).ok,true);
-  assert.equal((await call('begin',{tenant:a})).ok,true);assert.equal((await call('decision_get',{decision_id:rolled.decision_id})).record,null);assert.equal((await call('commit')).ok,true);
+  assert.equal((await call('begin',{tenant:a})).ok,true);assert.equal((await call('decision_get',{principal:'analyst-service',decision_id:rolled.decision_id})).record,null);assert.equal((await call('commit')).ok,true);
+  assert.equal((await call('begin',{tenant:a})).ok,true);assert.equal((await call('decision_get',{decision_id:c.decision_id})).ok,false);
   assert.equal((await call('begin',{tenant:a})).ok,true);assert.equal((await call('decision_create',{principal:'bad\nprincipal',payload:{}})).ok,false);
   p.stdin.end();await new Promise(r=>p.on('exit',r));console.log('decision worker create, audit, isolation and rollback: PASS');
  }finally{p.kill()}

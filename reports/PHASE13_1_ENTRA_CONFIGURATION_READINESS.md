@@ -1,0 +1,9 @@
+# Phase 1.3.1 — Entra configuration readiness
+
+**PASS — synthetic schema tests:** `node tests/human-config.test.js` passes 22 cases. `adapters/http/human_config.js` accepts only a complete explicit configuration with lowercase UUID tenant, API client, WISE tenant and unique frontend client IDs; exact tenant-specific issuer and JWKS URL; audience equal to the API client ID; the proposed `api://<API_CLIENT_ID>/Decisions.Approve` scope; an absolute mapping path; approver role; and both enablement flags set to `false`. Wildcards, unrelated or inconsistent values, inherited/accessor fields, missing fields and extra fields fail closed. The returned configuration and client list are frozen.
+
+**PASS — synthetic verifier integration:** `adapters/http/human_auth.js` requires the strict configuration, a protected administrator-controlled mapping file, and an injected trusted active-WISE-account/role lookup. Signature, issuer, audience, tenant, allowed client, delegated scope, time and identity are checked; mapping and token expiry are rechecked after the account lookup. These are isolated tests with synthetic IDs and keys.
+
+**BLOCKED / NOT CONFIGURED:** No actual Entra tenant, WISE API registration, frontend registration, scope consent or approved user mapping has been verified. The parser and verifier are not connected to a production configuration source or review execution. No real issuer, audience, JWKS response or human token was verified, and no cloud resources were created. The full scope above is a proposed registration, not an assertion it exists. The short JWT `scp` value expected by this staged implementation is `Decisions.Approve`.
+
+References: [Microsoft: expose a web API and delegated scopes](https://learn.microsoft.com/en-us/azure/active-directory/develop/quickstart-configure-app-expose-web-apis) and [Microsoft: validate claims](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation).

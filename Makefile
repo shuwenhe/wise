@@ -2,9 +2,9 @@ S_COMPILER ?= /app/shuwen/s/bin/s
 .PHONY: build test clean
 build:
 	mkdir -p build/wise-src
-	cat src/s/main.s src/s/business/decimal_ops.s src/s/business/kpi.s src/s/business/compare.s src/s/db/runtime.s > build/wise-src/main.s
+	cat src/s/main.s src/s/business/decimal_ops.s src/s/business/kpi.s src/s/business/compare.s src/s/db/runtime.s src/s/db/decisions.s > build/wise-src/main.s
 	$(S_COMPILER) build build/wise-src/main.s -o build/wise-server
-test: build
+test: build http-deps
 	WISE_AUTH_MODE=development node tests/runtime.test.js
 	WISE_AUTH_MODE=development node tests/parser.test.js
 	WISE_AUTH_MODE=development node tests/http.test.js
@@ -13,9 +13,15 @@ test: build
 	WISE_AUTH_MODE=development node tests/concurrency.test.js
 	WISE_AUTH_MODE=development node tests/recovery.test.js
 	node tests/auth.test.js
+	node tests/human-config.test.js
+	node tests/human-auth.test.mjs
+	node tests/human-approval-disabled.test.js
 	node tests/auth-queue.test.js
 	node tests/auth-rotation-stress.test.js
 	node tests/neurx/auth-lifecycle.test.js
+	node tests/neurx/concurrency-limit.test.js
+	node tests/evidence-pipeline.test.js
+	node tests/dashboard.test.js
 clean:
 	rm -f build/wise-server
 
@@ -34,7 +40,9 @@ test-db:
 	./tests/db/disposable.sh
 	./tests/db/decisions-schema.test.sh
 
-.PHONY: postgres-deps test-finance verify
+.PHONY: http-deps postgres-deps test-finance verify
+http-deps:
+	npm ci --prefix adapters/http --no-audit --no-fund
 postgres-deps:
 	npm ci --prefix adapters/postgres --no-audit --no-fund
 

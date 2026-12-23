@@ -1,18 +1,19 @@
-# Phase 1.2 recovery acceptance
+# Phase 1.2 final-completion acceptance
 
-Overall **PENDING / NOT COMPLETE**. The RPC queued credential defect has been addressed and its deterministic tests pass, but durable AI decisions, durable AI decisions and broader NeurX lifecycle verification remain outstanding.
+Overall **PENDING / NOT COMPLETE**. Durable AI analysis records, native inference, direct gateway cancellation, and the controlled credential stress test have been exercised. Human approval/rejection is blocked on the selected external identity provider's issuer, audience and trust boundary; WISE must not treat an API-key service principal as a verified human. Full GPU release on service shutdown and WISE client-disconnect cancellation remain unverified.
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| RPC authentication and queued credential changes | PASS | `node tests/auth.test.js`; `node tests/auth-queue.test.js`; seven queue scenarios, seven recoveries, an execution-boundary scenario, and immutable/forged-context checks |
-| Full WISE build/runtime/HTTP/database regression | PASS | `make verify` exit 0; includes 23 parser boundary cases, 10/50/100-client tests, three 500-case decimal differential groups, disposable RLS and finance tests |
-| Financial analytics | PASS for existing supported scope | `make test-finance`; see financial acceptance report |
-| Native NeurX protocol stub | PASS | `node tests/neurx/e2e_native_protocol.test.js`, 10 reported checks, no real model |
-| Real mission-phrase inference | PASS | Existing native service, correct model and exact phrase through authenticated WISE; 30,001 ms |
-| NeurX route slow-body revocation | PASS | `node tests/neurx/auth-lifecycle.test.js`, two routes |
-| NeurX cancellation and broader lifecycle | PENDING | End-to-end verification outstanding |
-| Auditable AI decision records | PENDING | Existing table only; no complete persistence workflow |
-| Concurrent credential rotation stress | PASS | 200 queued requests, 0 authorization and tenant-isolation violations; see concurrency report |
-| Independent security assessment | NOT RUN | No external assessment |
+| Credential discovery | PASS | Existing systemd process and protected configuration identified; no secret printed or rotated |
+| Real native mission inference | PASS | Authenticated WISE returned the exact phrase and expected native backend/model; 27,944 ms |
+| Native queued/running cancellation and recovery | PASS | Gateway cancellation 202/409 for both; health/ready 200; subsequent real WISE inference succeeded |
+| WISE timeout | PASS | 1 ms upstream deadline returned 502 timeout; later inference succeeded |
+| WISE disconnect cancellation and full service-stop GPU release | NOT RUN | Existing systemd service is shared and was not stopped; gateway cancellation is not WISE disconnect propagation |
+| RPC authentication, queue and rotation stress | PASS | 1,000 queued requests, 900 rejected, 100 canceled, 0 observed authorization/tenant violations, two isolated tenant workers |
+| Decision create/history and audit | PASS for implemented service-principal scope | Disposable PostgreSQL, RLS, append-only role grants, rollback, forged principal and revoked-during-inference tests |
+| Verified human approval/rejection | BLOCKED | External identity provider selected; issuer, audience and verified identity boundary not supplied |
+| Financial analytics | PASS for supported scope | Disposable PostgreSQL finance/KPI/comparison tests, exact decimal checks |
+| Native protocol stub | PASS | 10 reported checks; stub explicitly separate from real model evidence |
+| Independent production security review | NOT RUN | No external assessment or production-readiness claim |
 
-The test runner does not provide a unified assertion count; only explicit counts reported by individual tests are listed. SHA-256 of `build/wise-server`: `392ff84ffe4b9b6e6261aadf8e4da897a6b4af26c2aabe3a4541207a3ef5b3a8`. Rebuilds can change this hash.
+`make verify` and `node tests/neurx/e2e_native_protocol.test.js` exited 0 in the current mission. The runner does not provide a unified assertion count; explicit subtest counts are reported in their respective reports. WISE S binary SHA-256: `3a31da5a39c8b235b5408ff58603d4e41e157b1cd8e6bb71d6d3da475988565f`. Follow the other `PHASE12_*` reports for reproducible commands, scope and limitations.
