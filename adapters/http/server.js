@@ -3,6 +3,8 @@ const http = require('node:http');
 const {spawn} = require('node:child_process');
 const path = require('node:path');
 const readline = require('node:readline');
+const {authenticate,authorize}=require('./auth');
+const neurxClient = require('../neurx/backend');
 const binary = process.env.WISE_BINARY || path.resolve(__dirname, '../../build/wise-server');
 function setting(name, fallback, min, max) {
   const raw = process.env[name];
@@ -12,6 +14,9 @@ function setting(name, fallback, min, max) {
 }
 const timeout = setting('WISE_TIMEOUT_MS', 5000, 1, 3600000);
 const maxQueue = setting('WISE_MAX_QUEUE', 128, 0, 100000);
+const neurxMaxBody = setting('WISE_NEURX_MAX_BODY_BYTES', 65536, 1, 1048576);
+const neurxMaxConcurrency = setting('WISE_NEURX_MAX_CONCURRENCY', 8, 0, 256);
+let neurxActive = 0;
 const maxBody = setting('WISE_MAX_BODY_BYTES', 8192, 1, 8192);
 const restartDelay = setting('WISE_RESTART_DELAY_MS', 250, 10, 60000);
 let child = null, active = null, queue = [], restarting = null, shuttingDown = false;
@@ -39,7 +44,7 @@ function stopWorker(worker) {
 function startWorker() {
   if (shuttingDown || child) return;
   const dbEnabled = Boolean(process.env.WISE_DATABASE_URL);
-  const sEnv = {...process.env, WISE_DB_READY:dbEnabled?'1':'0'}; delete sEnv.WISE_DATABASE_URL;
+  const sEnv = {PATH:process.env.PATH, WISE_DB_READY:dbEnabled?'1':'0', WISE_TENANT_ID:process.env.WISE_TENANT_ID||'', WISE_CURRENCY:process.env.WISE_CURRENCY||'CNY'};
   const worker = spawn(binary, [], {stdio:dbEnabled?['pipe','pipe','inherit','pipe']:['pipe','pipe','inherit'],env:sEnv});
   if (dbEnabled) {
     const db = spawn(process.execPath,[path.resolve(__dirname,'../postgres/worker.js')],{stdio:['pipe','pipe','inherit'],env:process.env});
@@ -82,10 +87,74 @@ function submit(res, body) {
   }, timeout);
   queue.push(item); pump();
 }
+function handleNeurxInference(req, res, identity) {
+  if (neurxActive >= neurxMaxConcurrency) return res.writeHead(429).end('neurx concurrency limit reached');
+  if (!process.env.NEURX_BASE_URL) return res.writeHead(503).end('neurx not configured');
+
+  const chunks = []; let bytes = 0, rejected = false;
+  req.on('data', chunk => {
+    bytes += chunk.length;
+    if (bytes > neurxMaxBody) { if (!rejected) { rejected = true; res.writeHead(413).end('request too large'); } }
+    else if (!rejected) chunks.push(chunk);
+  });
+  req.on('end', async () => {
+    if (rejected || res.destroyed) return;
+    let body;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return res.writeHead(400).end('invalid JSON'); }
+    if (!body || typeof body !== 'object') return res.writeHead(400).end('body must be a JSON object');
+    if (!Array.isArray(body.messages)) return res.writeHead(400).end('messages array required');
+
+    // Tenant isolation: reject requests from wrong tenant (non-development mode).
+    if (!identity.development) {
+      const tenant = process.env.WISE_TENANT_ID || '';
+      if (identity.tenant !== tenant) return res.writeHead(403).end('tenant mismatch');
+    }
+
+    neurxActive++;
+    const timeoutMs = typeof body.timeout_ms === 'number' ? Math.min(body.timeout_ms, 120000) : 30000;
+    const reqId = body.request_id || `wise-${Date.now()}`;
+
+    let client;
+    try { client = neurxClient.getClient(); } catch (err) {
+      neurxActive--;
+      // Configuration error (e.g. missing NEURX_API_KEY) — no fallback.
+      return res.destroyed ? undefined : res.writeHead(503).end(JSON.stringify({error: err.message, request_id: reqId}));
+    }
+
+    try {
+      const result = await client.chatCompletion(body.messages, {
+        model: body.model || undefined,
+        temperature: body.temperature,
+        max_tokens: body.max_tokens,
+        timeout_ms: timeoutMs,
+        request_id: reqId,
+      });
+      result._wise_request_id = reqId;
+      result._wise_tenant = identity.development ? 'dev' : identity.tenant;
+      // _neurx_backend_type is already set by the client (native-neurx or ollama-dev).
+      if (!res.destroyed) res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify(result));
+    } catch (err) {
+      if (!res.destroyed) {
+        // Error message is already sanitised by the client (no credentials).
+        // Do NOT silently retry with Ollama — fail explicitly.
+        res.writeHead(502).end(JSON.stringify({error: err.message, request_id: reqId, backend: process.env.NEURX_BACKEND || 'native'}));
+      }
+    } finally {
+      neurxActive--;
+    }
+  });
+}
 const server = http.createServer((req,res) => {
   if (shuttingDown) return res.writeHead(503).end('shutting down');
   if (req.method === 'GET' && req.url === '/healthz') return submit(res, '{"id":"healthz","method":"health.check","params":{}}');
+  if (req.method === 'POST' && req.url === '/api/v1/neurx/completions') {
+    const identity = authenticate(req);
+    if (!identity) { req.resume(); return res.writeHead(401, {'www-authenticate': 'Bearer'}).end('unauthorized'); }
+    return handleNeurxInference(req, res, identity);
+  }
   if (req.method !== 'POST' || req.url !== '/api/v1/rpc') return res.writeHead(404).end();
+  const identity=authenticate(req);
+  if (!identity) { req.resume(); return res.writeHead(401,{'www-authenticate':'Bearer'}).end('unauthorized'); }
   const chunks = []; let bytes = 0, rejected = false;
   req.on('data', chunk => {
     bytes += chunk.length;
@@ -97,6 +166,10 @@ const server = http.createServer((req,res) => {
     let body;
     try { body = new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)); } catch { return res.writeHead(400).end('invalid UTF-8'); }
     if (body.includes('\n') || body.includes('\r')) return res.writeHead(400).end('body must be one NDJSON line');
+    if (!identity.development) {
+      let request; try { request=JSON.parse(body); } catch { return res.writeHead(400).end('invalid JSON'); }
+      if (!request || typeof request.method!=='string' || !authorize(identity,request.method)) return res.writeHead(403).end('forbidden');
+    }
     submit(res,body);
   });
 });

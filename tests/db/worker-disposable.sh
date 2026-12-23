@@ -22,12 +22,18 @@ INSERT INTO wise.financial_transactions(id,company_id,occurred_on,kind,amount,cu
 ('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','2026-12-02','cost',90000.00,'CNY'),
 ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','2026-11-01','revenue',100.00,'CNY'),
 ('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','2026-11-02','revenue',-10.00,'CNY'),
-('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000002','2026-12-03','revenue',999999.00,'CNY');
+('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000002','2026-12-03','revenue',999999.00,'CNY'),
+('10000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000001','2025-12-31','revenue',200.00,'CNY'),
+('10000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000001','2026-01-01','revenue',0.00,'CNY'),
+('10000000-0000-0000-0000-000000000008','00000000-0000-0000-0000-000000000001','2025-11-01','revenue',-1.00,'CNY'),
+('10000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000001','2026-09-01','revenue',1.00,'EUR');
+INSERT INTO wise.financial_transactions(id,company_id,occurred_on,kind,amount,currency) SELECT gen_random_uuid(),'00000000-0000-0000-0000-000000000001','2027-01-01','revenue',1,'CNY' FROM generate_series(1,501);
+INSERT INTO wise.financial_transactions(id,company_id,occurred_on,kind,amount,currency) SELECT gen_random_uuid(),'00000000-0000-0000-0000-000000000001','2027-02-01','revenue',1,'CNY' FROM generate_series(1,500);
 SET ROLE wise_worker;
 DO $$ BEGIN IF (SELECT count(*) FROM wise.financial_transactions) <> 0 THEN RAISE EXCEPTION 'missing tenant leaked data'; END IF; END $$;
 BEGIN;
 SELECT set_config('wise.tenant_id','00000000-0000-0000-0000-000000000001',true);
-DO $$ BEGIN IF (SELECT count(*) FROM wise.financial_transactions) <> 4 THEN RAISE EXCEPTION 'role tenant isolation failed'; END IF; BEGIN UPDATE wise.financial_transactions SET amount=0; RAISE EXCEPTION 'role update allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
+DO $$ BEGIN IF (SELECT count(*) FROM wise.financial_transactions) <> 1009 THEN RAISE EXCEPTION 'role tenant isolation failed'; END IF; BEGIN UPDATE wise.financial_transactions SET amount=0; RAISE EXCEPTION 'role update allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
 ROLLBACK;
 RESET ROLE;
 SQL
@@ -38,6 +44,11 @@ node "$root/tests/db/worker-security.test.js"
 node "$root/tests/db/worker.test.js"
 node "$root/tests/db/transaction-timeout.test.js"
 node "$root/tests/db/finance-http.test.js"
+node "$root/tests/db/analytics.test.js"
+node "$root/tests/db/auth-finance.test.js"
+node "$root/tests/db/performance.test.js"
+node "$root/tests/db/nonexistent-tenant.test.js"
+node "$root/tests/db/http-timeout.test.js"
 count=$(docker exec "$container_id" psql -X -U postgres -d postgres -Atc "SELECT count(*) FROM wise.audit_logs WHERE company_id = '00000000-0000-0000-0000-000000000001' AND action = 'finance.gross_profit'")
 [[ "$count" -ge 3 ]] || { echo "missing tenant audit records" >&2; exit 1; }
 echo "tenant audit persistence: PASS"

@@ -1,0 +1,144 @@
+mkdir -p build/wise-src
+cat src/s/main.s src/s/business/decimal_ops.s src/s/db/runtime.s > build/wise-src/main.s
+/app/shuwen/s/bin/s build build/wise-src/main.s -o build/wise-server
+native-codegen=structured-mir-to-ssa-to-amd64
+node tests/runtime.test.js
+runtime NDJSON: PASS
+malformed and size recovery: PASS
+invalid UTF-8 rejection: PASS
+node tests/parser.test.js
+parser boundary cases: PASS (23 cases)
+truncated final input: PASS
+node tests/http.test.js
+HTTP IPC and process failure: PASS
+node tests/timeout.test.js
+active and queued timeout: PASS
+node tests/queue.test.js
+queue saturation and recovery: PASS
+node tests/concurrency.test.js
+10 concurrent HTTP clients: PASS
+50 concurrent HTTP clients: PASS
+100 concurrent HTTP clients: PASS
+node tests/recovery.test.js
+cancellation, repeated timeout, body limit and shutdown: PASS
+mkdir -p build
+/app/shuwen/s/bin/s build src/s/business/finance_decimal.s -o build/finance-decimal
+native-codegen=structured-mir-to-ssa-to-amd64
+node tests/db/finance_decimal.test.js
+S decimal subtraction: PASS
+S decimal subtraction differential: PASS (500 cases)
+./tests/db/disposable.sh
+BEGIN
+CREATE SCHEMA
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+CREATE POLICY
+DO
+REVOKE
+REVOKE
+INSERT 0 1
+COMMIT
+CREATE ROLE
+GRANT
+GRANT
+INSERT 0 2
+INSERT 0 2
+SET
+DO
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+DO
+COMMIT
+DO
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000002
+(1 row)
+
+DO
+ROLLBACK
+RESET
+          result           
+---------------------------
+ tenant RLS isolation PASS
+(1 row)
+
+SET
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+PREPARE
+INSERT 0 1
+DO
+DO
+INSERT 0 1
+DO
+ROLLBACK
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+DO
+COMMIT
+RESET
+                         result                          
+---------------------------------------------------------
+ prepared parameters numeric precision and rollback PASS
+(1 row)
+
+INSERT 0 1
+DO
+            result             
+-------------------------------
+ cross-tenant foreign key PASS
+(1 row)
+
+npm ci --prefix adapters/postgres --no-audit --no-fund
+
+added 14 packages in 161ms
+mkdir -p build/decimal-src
+cat tests/db/decimal_harness.s src/s/business/decimal_ops.s > build/decimal-src/main.s
+/app/shuwen/s/bin/s build build/decimal-src/main.s -o build/decimal-test
+native-codegen=structured-mir-to-ssa-to-amd64
+node tests/db/decimal_ops.test.js
+exact decimal profit and margin: PASS
+decimal differential profit/margin: PASS (500 cases)
+signed decimal differential profit/margin: PASS (500 cases)
+node tests/db/identity.test.js
+missing and invalid trusted identities fail closed: PASS
+node tests/db/correlation.test.js
+worker response correlation fail-closed: PASS
+./tests/db/worker-disposable.sh
+invalid credential redaction and privileged role rejection: PASS
+PostgreSQL worker transaction and rows: PASS
+transaction statement timeout and recovery: PASS
+HTTP → S → PostgreSQL finance and worker recovery: PASS
+nonexistent configured tenant fails closed: PASS
+HTTP deadline aborts transaction and recovers: PASS
+tenant audit persistence: PASS

@@ -1,6 +1,7 @@
 package main
 extern "intrinsic" func __sys_read_string(int fd, int n) string
 extern "intrinsic" func __sys_write_string(int fd, string data) int
+extern "intrinsic" func __sys_close(int fd) int
 extern "intrinsic" func __host_byte_at(string text, int index) int
 extern "intrinsic" func __host_slice(string text, int start, int end) string
 extern "intrinsic" func __int_to_string(int value) string
@@ -92,6 +93,7 @@ func response(string s, string instance, int sequence) string {
   params := 0
   param_value := ""
   valid := true
+  extra := 0
   i = ws(s,i)
   while getbyte(s,i) != 125 {
     keyend := strend(s,i)
@@ -101,6 +103,7 @@ func response(string s, string instance, int sequence) string {
     start := i
     i = value(s,i,1)
     v := __host_slice(s,start,i)
+    if key != "\"id\"" && key != "\"method\"" && key != "\"params\"" { extra = extra+1 }
     if key == "\"id\"" { ids = ids+1; if getbyte(s,start) != 34 { valid = false } else { id = v } }
     if key == "\"method\"" { methods = methods+1; method = v }
     if key == "\"params\"" { params = params+1; param_value = v; if getbyte(s,start) != 123 { valid = false } }
@@ -108,7 +111,8 @@ func response(string s, string instance, int sequence) string {
     if getbyte(s,i) == 44 { i = ws(s,i+1) }
   }
   if !valid || ids != 1 || methods != 1 || params != 1 { return "{\"id\":"+id+",\"ok\":false,\"error\":\"invalid_request\"}\n" }
-  if method == "\"finance.gross_profit\"" { return finance(id,param_value,sequence) }
+  if method == "\"analytics.compare_periods\"" { if extra != 0 { return financeerror(id,"invalid_params") }; return compareperiods(id,param_value,sequence) }
+  if method == "\"finance.gross_profit\"" || method == "\"finance.revenue\"" || method == "\"finance.cost\"" || method == "\"finance.gross_margin\"" || method == "\"analytics.kpi\"" { if extra != 0 { return financeerror(id,"invalid_params") }; return finance(id,param_value,sequence,__host_slice(method,1,len(method)-1)) }
   if method != "\"health.check\"" { return "{\"id\":"+id+",\"ok\":false,\"error\":\"method_not_found\"}\n" }
   return "{\"id\":"+id+",\"ok\":true,\"result\":{\"status\":\"healthy\",\"service\":\"wise\",\"runtime\":\"S\",\"build_version\":\"1.0.0\",\"process_instance_id\":\""+instance+"\"}}\n"
 }

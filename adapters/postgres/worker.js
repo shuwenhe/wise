@@ -13,24 +13,26 @@ async function connect(){
  if(!process.env.WISE_DATABASE_URL)throw Error('database configuration unavailable');
  const c=new Client({connectionString:process.env.WISE_DATABASE_URL,connectionTimeoutMillis:3000,query_timeout:4000,statement_timeout:3000,idle_in_transaction_session_timeout:5000,application_name:'wise-db-worker'});
  c.on('error',()=>{disconnect().finally(()=>process.exit(1))});
- try {await c.connect();const r=await c.query("SELECT r.rolsuper,r.rolbypassrls,pg_has_role(current_user,c.relowner,'MEMBER') AS owns_table FROM pg_roles r JOIN pg_class c ON c.oid='wise.financial_transactions'::regclass WHERE r.rolname=current_user");if(r.rows.length!==1||r.rows[0].rolsuper||r.rows[0].rolbypassrls||r.rows[0].owns_table)throw Error('unsafe database role');client=c} catch(e){try{await c.end()}catch{};throw e}
+ try {await c.connect();const r=await c.query("SELECT r.rolsuper,r.rolbypassrls,EXISTS (SELECT 1 FROM pg_class c WHERE c.oid IN ('wise.financial_transactions'::regclass,'wise.audit_logs'::regclass) AND pg_has_role(current_user,c.relowner,'MEMBER')) AS owns_table,EXISTS (SELECT 1 FROM pg_roles p WHERE (p.rolsuper OR p.rolbypassrls) AND pg_has_role(current_user,p.oid,'MEMBER')) AS privileged_member FROM pg_roles r WHERE r.rolname=current_user");if(r.rows.length!==1||r.rows[0].rolsuper||r.rows[0].rolbypassrls||r.rows[0].owns_table||r.rows[0].privileged_member)throw Error('unsafe database role');client=c} catch(e){try{await c.end()}catch{};throw e}
 }
 async function execute(m){
  if(!m||typeof m.id!=='string'||!/^\d{1,20}$/.test(m.id)||typeof m.op!=='string')throw Error('invalid message');
  if(m.op==='begin'){
   if(inTransaction||typeof m.tenant!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(m.tenant))throw Error('invalid transaction');
-  await connect();await client.query('BEGIN');inTransaction=true;
+  await connect();await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');inTransaction=true;
   await client.query("SELECT set_config('wise.tenant_id',$1,true)",[m.tenant]);return {};
  }
  if(!client||!inTransaction)throw Error('transaction required');
  if(m.op==='rows'){
   if(typeof m.period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m.period)||m.period.startsWith('0000'))throw Error('invalid period');
   const r=await client.query({name:'wise_rows_v1',text:"SELECT id::text, kind, amount::text, currency FROM wise.financial_transactions WHERE occurred_on >= ($1 || '-01')::date AND occurred_on < (($1 || '-01')::date + interval '1 month') ORDER BY occurred_on,id LIMIT 501",values:[m.period]});
-  if(r.rows.length>MAX_ROWS)throw Error('row limit');return {rows:r.rows};
+  if(r.rows.length>MAX_ROWS)throw Error('row limit');const clock=await client.query('SELECT transaction_timestamp() AS captured_at');return {rows:r.rows,captured_at:clock.rows[0].captured_at.toISOString()};
  }
  if(m.op==='audit'){
   if(typeof m.tenant!=='string'||typeof m.period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m.period))throw Error('invalid audit');
-  await client.query('INSERT INTO wise.audit_logs(id,company_id,action,metadata) VALUES($1,$2,$3,$4::jsonb)',[randomUUID(),m.tenant,'finance.gross_profit',JSON.stringify({period:m.period})]);return {};
+  const action=m.action||'finance.gross_profit';if(!['finance.gross_profit','finance.revenue','finance.cost','finance.gross_margin','analytics.kpi','analytics.compare_periods'].includes(action))throw Error('invalid audit action');
+  if(m.compare_to!==undefined && (typeof m.compare_to!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m.compare_to)))throw Error('invalid comparison');
+  await client.query('INSERT INTO wise.audit_logs(id,company_id,action,metadata) VALUES($1,$2,$3,$4::jsonb)',[randomUUID(),m.tenant,action,JSON.stringify({period:m.period,compare_to:m.compare_to})]);return {};
  }
  if(m.op==='commit'||m.op==='rollback'){await client.query(m.op==='commit'?'COMMIT':'ROLLBACK');inTransaction=false;return {}}
  throw Error('unknown operation');

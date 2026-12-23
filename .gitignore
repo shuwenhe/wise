@@ -1,3 +1,8 @@
 /build/
 
 /adapters/postgres/node_modules/
+
+# NeurX secret configuration — never commit actual keys.
+.env.neurx
+.env.neurx.local
+*.env.local

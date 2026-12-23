@@ -2,16 +2,17 @@ S_COMPILER ?= /app/shuwen/s/bin/s
 .PHONY: build test clean
 build:
 	mkdir -p build/wise-src
-	cat src/s/main.s src/s/business/decimal_ops.s src/s/db/runtime.s > build/wise-src/main.s
+	cat src/s/main.s src/s/business/decimal_ops.s src/s/business/kpi.s src/s/business/compare.s src/s/db/runtime.s > build/wise-src/main.s
 	$(S_COMPILER) build build/wise-src/main.s -o build/wise-server
 test: build
-	node tests/runtime.test.js
-	node tests/parser.test.js
-	node tests/http.test.js
-	node tests/timeout.test.js
-	node tests/queue.test.js
-	node tests/concurrency.test.js
-	node tests/recovery.test.js
+	WISE_AUTH_MODE=development node tests/runtime.test.js
+	WISE_AUTH_MODE=development node tests/parser.test.js
+	WISE_AUTH_MODE=development node tests/http.test.js
+	WISE_AUTH_MODE=development node tests/timeout.test.js
+	WISE_AUTH_MODE=development node tests/queue.test.js
+	WISE_AUTH_MODE=development node tests/concurrency.test.js
+	WISE_AUTH_MODE=development node tests/recovery.test.js
+	node tests/auth.test.js
 clean:
 	rm -f build/wise-server
 
@@ -40,6 +41,6 @@ test-finance: build postgres-deps
 	node tests/db/decimal_ops.test.js
 	node tests/db/identity.test.js
 	node tests/db/correlation.test.js
-	./tests/db/worker-disposable.sh
+	WISE_AUTH_MODE=development ./tests/db/worker-disposable.sh
 
 verify: test test-db test-finance
