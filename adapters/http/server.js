@@ -38,7 +38,16 @@ function stopWorker(worker) {
 }
 function startWorker() {
   if (shuttingDown || child) return;
-  const worker = spawn(binary, [], {stdio:['pipe','pipe','inherit']});
+  const dbEnabled = Boolean(process.env.WISE_DATABASE_URL);
+  const sEnv = {...process.env}; delete sEnv.WISE_DATABASE_URL;
+  const worker = spawn(binary, [], {stdio:dbEnabled?['pipe','pipe','inherit','pipe']:['pipe','pipe','inherit'],env:sEnv});
+  if (dbEnabled) {
+    const db = spawn(process.execPath,[path.resolve(__dirname,'../postgres/worker.js')],{stdio:['pipe','pipe','inherit'],env:process.env});
+    worker.stdio[3].pipe(db.stdin); db.stdout.pipe(worker.stdio[3]);
+    db.stdin.on('error',()=>{}); worker.stdio[3].on('error',()=>{});
+    db.on('error',()=>stopWorker(worker)); db.on('exit',()=>stopWorker(worker));
+    worker.on('exit',()=>{db.stdin.destroy(); db.kill('SIGTERM')});
+  }
   child = worker;
   worker.on('error', () => stopWorker(worker));
   worker.on('exit', () => stopWorker(worker));
@@ -99,6 +108,7 @@ function shutdown() {
   if (restarting) { clearTimeout(restarting); restarting=null; }
   failAll(503,'shutting down');
   server.close(); server.closeIdleConnections();
+  setTimeout(() => server.closeAllConnections(), 250).unref();
   if (child) { const worker=child; child=null; worker.stdin.destroy(); worker.kill('SIGKILL'); }
 }
 process.on('SIGTERM',shutdown); process.on('SIGINT',shutdown);

@@ -1,0 +1,3 @@
+const assert=require('node:assert/strict');const {spawnSync}=require('node:child_process');const path=require('node:path');
+const cases=[['150000.00','90000.00','60000.00','40.00'],['0.00','3.00','-3.00','null'],['1.00','0.00','1.00','100.00'],['0.03','0.02','0.01','33.33'],['1.00','1.01','-0.01','-1.00'],['-1.00','2.00','-3.00','300.00'],['999999999999999999.99','0.01','999999999999999999.98','100.00'],['1.001','0.00','error','error']];
+const p=spawnSync(path.resolve(__dirname,'../../build/decimal-test'),[],{input:cases.map(x=>x[0]+' '+x[1]).join('\n')+'\n',encoding:'utf8',timeout:20000});assert.equal(p.status,0,p.stderr||p.error?.message);assert.deepEqual(p.stdout.trim().split('\n'),cases.map(x=>x[2]+' '+x[3]));console.log('exact decimal profit and margin: PASS');

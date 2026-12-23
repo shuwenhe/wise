@@ -1,0 +1,98 @@
+mkdir -p build
+/app/shuwen/s/bin/s build src/s/business/finance_decimal.s -o build/finance-decimal
+native-codegen=structured-mir-to-ssa-to-amd64
+node tests/db/finance_decimal.test.js
+S decimal subtraction: PASS
+S decimal subtraction differential: PASS (500 cases)
+./tests/db/disposable.sh
+BEGIN
+CREATE SCHEMA
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+ALTER TABLE
+ALTER TABLE
+CREATE POLICY
+DO
+REVOKE
+REVOKE
+INSERT 0 1
+COMMIT
+CREATE ROLE
+GRANT
+GRANT
+INSERT 0 2
+INSERT 0 2
+SET
+DO
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+DO
+COMMIT
+DO
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000002
+(1 row)
+
+DO
+ROLLBACK
+RESET
+          result           
+---------------------------
+ tenant RLS isolation PASS
+(1 row)
+
+SET
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+PREPARE
+INSERT 0 1
+DO
+DO
+INSERT 0 1
+DO
+ROLLBACK
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-000000000001
+(1 row)
+
+DO
+COMMIT
+RESET
+                         result                          
+---------------------------------------------------------
+ prepared parameters numeric precision and rollback PASS
+(1 row)
+
+INSERT 0 1
+DO
+            result             
+-------------------------------
+ cross-tenant foreign key PASS
+(1 row)
+

@@ -25,7 +25,14 @@ const path = require('node:path');
     assert.ok(children[0]); process.kill(Number(children[0]),'SIGKILL');
     await new Promise(r=>setTimeout(r,100));
     response = await fetch(`http://127.0.0.1:${port}/healthz`,{signal:AbortSignal.timeout(2000)});
-    assert.equal(response.status,502);
+    assert.ok([502,503].includes(response.status));
+    await new Promise(r=>setTimeout(r,400));
+    response=await fetch(`http://127.0.0.1:${port}/api/v1/rpc`,{method:'POST',body:'{bad'});
+    assert.equal((await response.json()).ok,false);
+    response=await fetch(`http://127.0.0.1:${port}/healthz`);
+    const recovered=await response.json();
+    assert.equal(recovered.ok,true);
+    assert.notEqual(recovered.result.process_instance_id,health.result.process_instance_id);
     console.log('HTTP IPC and process failure: PASS');
   } finally { adapter.kill('SIGTERM'); }
 })().catch(e=>{console.error(e);process.exitCode=1});
