@@ -3,112 +3,155 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WISE 文件扫描 · 实时分析</title>
+<title>WISE 文件实时分析</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#f0f4f8;--surface:#fff;--border:#d1dce8;--text:#1a2733;--muted:#5a7080;
-  --accent:#0e6fa8;--accent2:#06845c;--warn:#b45309;--danger:#b91c1c;
+  --accent:#0e6fa8;--accent2:#06845c;--warn:#b45309;
   --bar1:#3b82f6;--bar2:#10b981;--bar3:#f59e0b;--bar4:#ef4444;--bar5:#8b5cf6;
   --bar6:#ec4899;--bar7:#06b6d4;--bar8:#84cc16;--bar9:#f97316;--bar10:#a78bfa;
 }
-body{font:14px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:0}
-header{background:#0e1f2e;color:#e8f1f8;padding:14px 24px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100}
-header h1{font-size:1.1rem;font-weight:600;letter-spacing:.02em}
-header .badge{background:#1a3a52;border-radius:4px;padding:2px 8px;font-size:.75rem;color:#7ec8e3}
-.layout{display:grid;grid-template-columns:320px 1fr;min-height:calc(100vh - 46px)}
-/* ── Left panel ── */
-.sidebar{background:var(--surface);border-right:1px solid var(--border);padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
-.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px}
-.panel h2{font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:10px}
-label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:3px}
-input[type=text],input[type=password],input[type=number],select{
-  width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font:inherit;background:var(--surface);color:var(--text)
-}
-input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--accent)}
-.presets{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
-.preset{background:#e8f1f8;color:var(--accent);border:0;border-radius:4px;padding:3px 8px;font:.75rem system-ui;cursor:pointer}
+body{font:13px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column}
+
+/* ── Header ── */
+header{background:#0e1f2e;color:#e8f1f8;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;z-index:10}
+header h1{font-size:1rem;font-weight:600;letter-spacing:.02em}
+.badge{background:#1a3a52;border-radius:4px;padding:1px 7px;font-size:.72rem;color:#7ec8e3}
+.badge.live{background:#0d4a2d;color:#4ade80;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+
+/* ── Three-column layout ── */
+.layout{display:grid;grid-template-columns:240px 300px 1fr;flex:1;min-height:0;overflow:hidden}
+
+/* ── Left: AI Analysis History ── */
+.ai-panel{background:#0e1f2e;color:#d8e8f2;display:flex;flex-direction:column;border-right:1px solid #1e3a52;overflow:hidden}
+.ai-panel-head{padding:12px 14px 8px;border-bottom:1px solid #1e3a52;flex-shrink:0}
+.ai-panel-head h2{font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#7ec8e3;margin-bottom:4px}
+.ai-count{font-size:.72rem;color:#5a8099}
+.ai-list{flex:1;overflow-y:auto;padding:8px}
+.ai-list::-webkit-scrollbar{width:4px}
+.ai-list::-webkit-scrollbar-track{background:#0e1f2e}
+.ai-list::-webkit-scrollbar-thumb{background:#2a4a62;border-radius:2px}
+
+.ai-card{background:#152c40;border:1px solid #1e3d58;border-radius:7px;margin-bottom:8px;overflow:hidden;transition:border-color .2s;cursor:pointer}
+.ai-card:hover{border-color:#2e6a9e}
+.ai-card.new-flash{animation:newCard .6s ease}
+@keyframes newCard{0%{background:#1a4a2a;border-color:#22c55e}100%{background:#152c40;border-color:#1e3d58}}
+.ai-card-head{padding:9px 11px 7px}
+.ai-path{font-size:.73rem;font-weight:600;color:#7ec8e3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-time{font-size:.68rem;color:#5a8099;margin-top:1px}
+.ai-meta{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.ai-tag{background:#1e3a52;border-radius:3px;padding:1px 5px;font-size:.67rem;color:#9abcce}
+.ai-body{padding:0 11px 9px;font-size:.73rem;line-height:1.5;color:#a8c8de;display:none;border-top:1px solid #1e3d58;padding-top:7px;margin-top:0}
+.ai-card.open .ai-body{display:block}
+.ai-trunc{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ai-card.open .ai-trunc{display:block;-webkit-line-clamp:unset}
+.ai-disclaimer{font-size:.65rem;color:#4a7090;margin-top:5px;font-style:italic}
+.ai-model{font-size:.65rem;color:#3a6080;margin-top:3px}
+
+.ai-empty{text-align:center;padding:32px 12px;color:#3a6080;font-size:.78rem;line-height:1.6}
+.ai-empty .icon{font-size:2rem;margin-bottom:8px;opacity:.4}
+
+/* ── Middle: Scan Controls ── */
+.sidebar{background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;gap:0}
+.sidebar::-webkit-scrollbar{width:4px}
+.sidebar::-webkit-scrollbar-thumb{background:#cdd8e3;border-radius:2px}
+.panel{padding:12px 14px;border-bottom:1px solid var(--border)}
+.panel h2{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:9px}
+label{display:block;font-size:.75rem;color:var(--muted);margin-bottom:2px}
+input[type=text],input[type=password],input[type=number]{width:100%;padding:6px 9px;border:1px solid var(--border);border-radius:5px;font:inherit;background:var(--surface);color:var(--text)}
+input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+.presets{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.preset{background:#e8f1f8;color:var(--accent);border:0;border-radius:3px;padding:2px 7px;font:.7rem system-ui;cursor:pointer}
 .preset:hover{background:#cde4f4}
-.btn{display:block;width:100%;padding:9px;border:0;border-radius:6px;font:600 .875rem inherit;cursor:pointer;transition:opacity .15s}
+.btn{display:block;width:100%;padding:7px;border:0;border-radius:5px;font:600 .82rem inherit;cursor:pointer;transition:opacity .15s}
 .btn-primary{background:var(--accent);color:#fff}
-.btn-stop{background:#6b7280;color:#fff}
-.btn-analyze{background:var(--accent2);color:#fff}
-.btn:hover{opacity:.88}
-.btn:disabled{opacity:.4;cursor:default}
-.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stat{background:#f6f9fc;border-radius:6px;padding:10px}
-.stat .val{font-size:1.3rem;font-weight:700;color:var(--text);line-height:1.1}
-.stat .lbl{font-size:.7rem;color:var(--muted);margin-top:2px}
-.speed-row{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);padding:4px 0;border-bottom:1px solid var(--border)}
-/* progress */
-.progress-wrap{background:#e5ecf3;border-radius:4px;height:6px;overflow:hidden;margin:6px 0}
+.btn-stop{background:#6b7280;color:#fff;margin-top:5px}
+.btn-analyze{background:var(--accent2);color:#fff;margin-top:5px}
+.btn:hover{opacity:.87}.btn:disabled{opacity:.38;cursor:default}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stat{background:#f6f9fc;border-radius:5px;padding:8px 10px}
+.stat .val{font-size:1.1rem;font-weight:700;color:var(--text);line-height:1.1}
+.stat .lbl{font-size:.67rem;color:var(--muted);margin-top:1px}
+.speed-row{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);padding:3px 0;border-bottom:1px solid #edf2f7}
+.progress-wrap{background:#e5ecf3;border-radius:3px;height:5px;overflow:hidden;margin:5px 0}
 .progress-bar{background:var(--accent);height:100%;transition:width .3s;width:0%}
-/* Extension bars */
-.ext-bar-row{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:.75rem}
-.ext-label{width:70px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);flex-shrink:0}
-.ext-bar{flex:1;background:#e5ecf3;border-radius:3px;height:12px;overflow:hidden}
-.ext-bar-fill{height:100%;border-radius:3px;transition:width .4s}
-.ext-count{width:36px;text-align:right;flex-shrink:0;font-weight:600}
-/* Size buckets */
-.bucket-row{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:.75rem}
-.bucket-label{width:80px;flex-shrink:0;color:var(--muted)}
-.bucket-bar{flex:1;background:#e5ecf3;border-radius:3px;height:10px;overflow:hidden}
-.bucket-fill{height:100%;background:var(--bar2);border-radius:3px;transition:width .4s}
-.bucket-count{width:36px;text-align:right;flex-shrink:0;font-weight:600}
-/* ── Main area ── */
-.main{display:flex;flex-direction:column;min-height:0}
-.toolbar{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--surface)}
-.toolbar-status{flex:1;font-size:.82rem;color:var(--muted)}
-.view-tabs{display:flex;gap:2px}
-.tab{background:#e8f1f8;color:var(--accent);border:0;border-radius:4px;padding:5px 12px;font:.8rem system-ui;cursor:pointer;font-weight:500}
+.ext-bar-row{display:flex;align-items:center;gap:5px;margin-bottom:4px;font-size:.7rem}
+.ext-label{width:60px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);flex-shrink:0}
+.ext-bar{flex:1;background:#e5ecf3;border-radius:2px;height:10px;overflow:hidden}
+.ext-bar-fill{height:100%;border-radius:2px;transition:width .4s}
+.ext-count{width:32px;text-align:right;flex-shrink:0;font-weight:600;font-size:.7rem}
+.bucket-row{display:flex;align-items:center;gap:6px;margin-bottom:3px;font-size:.7rem}
+.bucket-label{width:70px;flex-shrink:0;color:var(--muted)}
+.bucket-bar{flex:1;background:#e5ecf3;border-radius:2px;height:9px;overflow:hidden}
+.bucket-fill{height:100%;background:var(--bar2);border-radius:2px;transition:width .4s}
+.bucket-count{width:32px;text-align:right;flex-shrink:0;font-weight:600}
+
+/* ── Right: Main content ── */
+.main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.toolbar{padding:9px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:var(--surface);flex-shrink:0}
+.toolbar-status{flex:1;font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.view-tabs{display:flex;gap:2px;flex-shrink:0}
+.tab{background:#e8f1f8;color:var(--accent);border:0;border-radius:4px;padding:4px 10px;font:.75rem system-ui;cursor:pointer;font-weight:500}
 .tab.active{background:var(--accent);color:#fff}
-.pane{flex:1;overflow:auto;padding:0}
+.pane{display:none;flex:1;overflow:auto}.pane.active{display:block}
+
 /* File table */
-.file-table{width:100%;border-collapse:collapse;font-size:.8rem}
-.file-table th{position:sticky;top:0;background:#f0f4f8;padding:7px 10px;text-align:left;font-weight:600;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:2px solid var(--border)}
-.file-table td{padding:5px 10px;border-bottom:1px solid #edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
-.file-table td.path-col{max-width:400px;width:50%}
-.file-table td.ext-col{width:70px;text-align:center}
-.file-table td.size-col{width:90px;text-align:right;font-variant-numeric:tabular-nums}
-.file-table td.time-col{width:150px;color:var(--muted)}
+.file-table{width:100%;border-collapse:collapse;font-size:.76rem}
+.file-table th{position:sticky;top:0;background:#f0f4f8;padding:6px 10px;text-align:left;font-weight:600;font-size:.67rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:2px solid var(--border)}
+.file-table td{padding:4px 10px;border-bottom:1px solid #edf2f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+.file-table td.path-col{max-width:0;width:55%}
+.file-table td.ext-col{width:65px;text-align:center}
+.file-table td.size-col{width:85px;text-align:right;font-variant-numeric:tabular-nums}
+.file-table td.time-col{width:130px;color:var(--muted)}
 .file-table tr:hover td{background:#f6f9fc}
-.file-table tr.dir-row td{color:var(--accent);background:#f0f8ff}
-.ext-pill{display:inline-block;padding:1px 6px;border-radius:3px;font-size:.7rem;font-weight:600;background:#e8f1f8;color:var(--accent)}
-/* Largest files */
-.top-file{padding:7px 0;border-bottom:1px solid var(--border);font-size:.8rem}
+.ext-pill{display:inline-block;padding:1px 5px;border-radius:3px;font-size:.67rem;font-weight:600;background:#e8f1f8;color:var(--accent)}
+.top-file{padding:7px 0;border-bottom:1px solid var(--border);font-size:.78rem}
 .top-file .fp{color:var(--accent);word-break:break-all}
-.top-file .fs{color:var(--muted);font-size:.75rem;margin-top:2px}
-/* Analysis */
-.analysis-box{background:#f0f4f8;border-radius:8px;padding:14px;white-space:pre-wrap;font-size:.82rem;line-height:1.6;min-height:60px}
-/* Pane visibility */
-.pane{display:none}.pane.active{display:block}
+.top-file .fs{color:var(--muted);font-size:.72rem;margin-top:1px}
+
 /* Toast */
-.toast{position:fixed;bottom:20px;right:20px;background:#1a2733;color:#fff;padding:10px 16px;border-radius:8px;font-size:.82rem;opacity:0;transition:opacity .3s;pointer-events:none;z-index:999}
+.toast{position:fixed;bottom:16px;right:16px;background:#0e1f2e;color:#e8f1f8;padding:9px 14px;border-radius:7px;font-size:.78rem;opacity:0;transition:opacity .25s;pointer-events:none;z-index:999;max-width:280px}
 .toast.show{opacity:1}
-/* Responsive */
-@media(max-width:800px){.layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}}
 </style>
 </head>
 <body>
 <header>
-  <h1>WISE 文件扫描</h1>
-  <span class="badge">实时分析</span>
+  <h1>WISE 文件实时分析</h1>
+  <span class="badge live" id="live-badge">实时</span>
   <span class="badge" id="hdr-status">就绪</span>
+  <span class="badge" id="hdr-ai-count" style="margin-left:auto">AI分析: 0</span>
 </header>
 
 <div class="layout">
-<!-- ── Sidebar ── -->
+
+<!-- ══ 左栏: AI 分析历史 ══ -->
+<nav class="ai-panel">
+  <div class="ai-panel-head">
+    <h2>AI 分析历史</h2>
+    <div class="ai-count" id="ai-count-label">最新结果在上方 · 共 0 条</div>
+  </div>
+  <div class="ai-list" id="ai-list">
+    <div class="ai-empty">
+      <div class="icon">✦</div>
+      暂无分析记录<br>
+      扫描完成后点击<br>「AI 分析」即可生成
+    </div>
+  </div>
+</nav>
+
+<!-- ══ 中栏: 扫描配置 + 统计 ══ -->
 <aside class="sidebar">
 
-  <!-- Auth & Scan Config -->
   <div class="panel">
     <h2>扫描配置</h2>
-    <div style="margin-bottom:8px">
+    <div style="margin-bottom:7px">
       <label>服务 API 密钥</label>
       <input type="password" id="apiKey" placeholder="Bearer token" autocomplete="off">
     </div>
-    <div style="margin-bottom:8px">
-      <label>扫描目录</label>
+    <div style="margin-bottom:7px">
+      <label>目录路径</label>
       <input type="text" id="scanPath" value="/app/shuwen/wise" placeholder="/path/to/dir">
       <div class="presets">
         <button class="preset" data-p="/app/shuwen/wise">wise</button>
@@ -118,474 +161,369 @@ input:focus,select:focus{outline:2px solid var(--accent);border-color:var(--acce
         <button class="preset" data-p="/app">app</button>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <div>
-        <label>最大文件数</label>
-        <input type="number" id="limit" value="8000" min="100" max="20000">
-      </div>
-      <div>
-        <label>最大深度</label>
-        <input type="number" id="depth" value="10" min="1" max="20">
-      </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px">
+      <div><label>最大文件数</label><input type="number" id="limit" value="8000" min="100" max="20000"></div>
+      <div><label>最大深度</label><input type="number" id="depth" value="10" min="1" max="20"></div>
     </div>
     <button class="btn btn-primary" id="btnScan">▶ 开始扫描</button>
-    <button class="btn btn-stop" id="btnStop" disabled style="margin-top:6px">■ 停止</button>
+    <button class="btn btn-stop" id="btnStop" disabled>■ 停止</button>
+    <button class="btn btn-analyze" id="btnAnalyze" disabled>✦ AI 分析此目录</button>
   </div>
 
-  <!-- Live Stats -->
   <div class="panel">
     <h2>实时统计</h2>
     <div class="stat-grid">
       <div class="stat"><div class="val" id="st-files">0</div><div class="lbl">文件总数</div></div>
       <div class="stat"><div class="val" id="st-dirs">0</div><div class="lbl">目录数</div></div>
       <div class="stat"><div class="val" id="st-size">0 B</div><div class="lbl">总大小</div></div>
-      <div class="stat"><div class="val" id="st-speed">— /s</div><div class="lbl">扫描速度</div></div>
+      <div class="stat"><div class="val" id="st-speed">— /s</div><div class="lbl">速度</div></div>
     </div>
-    <div style="margin-top:8px">
+    <div style="margin-top:6px">
       <div class="speed-row"><span>已用时</span><span id="st-elapsed">0.0s</span></div>
       <div class="speed-row"><span>跳过</span><span id="st-skipped">0</span></div>
     </div>
-    <div class="progress-wrap" style="margin-top:8px">
-      <div class="progress-bar" id="progress-bar"></div>
-    </div>
-    <p id="st-msg" style="font-size:.75rem;color:var(--muted);margin-top:4px">等待扫描开始…</p>
+    <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+    <p id="st-msg" style="font-size:.7rem;color:var(--muted);margin-top:3px">等待扫描开始…</p>
   </div>
 
-  <!-- Extension Breakdown -->
-  <div class="panel" id="ext-panel">
-    <h2>文件类型分布</h2>
-    <div id="ext-bars"></div>
+  <div class="panel">
+    <h2>文件类型</h2>
+    <div id="ext-bars"><p style="font-size:.72rem;color:var(--muted)">扫描后显示。</p></div>
   </div>
 
-  <!-- Size Buckets -->
-  <div class="panel" id="size-panel">
-    <h2>文件大小分布</h2>
+  <div class="panel">
+    <h2>大小分布</h2>
     <div id="size-bars"></div>
   </div>
 
 </aside>
 
-<!-- ── Main content ── -->
+<!-- ══ 右栏: 文件列表 ══ -->
 <main class="main">
   <div class="toolbar">
-    <span class="toolbar-status" id="toolbar-status">准备扫描。</span>
+    <span class="toolbar-status" id="toolbar-status">准备就绪，输入目录后点击扫描。</span>
     <div class="view-tabs">
       <button class="tab active" data-pane="pane-files">文件列表</button>
       <button class="tab" data-pane="pane-top">最大文件</button>
-      <button class="tab" data-pane="pane-newest">最新文件</button>
-      <button class="tab" data-pane="pane-analysis">AI 分析</button>
+      <button class="tab" data-pane="pane-newest">最新修改</button>
     </div>
   </div>
 
-  <!-- File List Pane -->
-  <div class="pane active" id="pane-files" style="overflow:auto;flex:1">
+  <div class="pane active" id="pane-files" style="overflow:auto">
     <table class="file-table" id="file-table">
-      <thead>
-        <tr>
-          <th class="path-col">路径</th>
-          <th class="ext-col">类型</th>
-          <th class="size-col">大小</th>
-          <th class="time-col">修改时间</th>
-        </tr>
-      </thead>
+      <thead><tr>
+        <th class="path-col">路径</th>
+        <th class="ext-col">类型</th>
+        <th class="size-col">大小</th>
+        <th class="time-col">修改时间</th>
+      </tr></thead>
       <tbody id="file-tbody"></tbody>
     </table>
     <p id="file-hint" style="padding:40px;text-align:center;color:var(--muted)">输入目录路径并点击「开始扫描」查看文件列表。</p>
   </div>
 
-  <!-- Top Files Pane -->
-  <div class="pane" id="pane-top" style="padding:16px;overflow:auto">
-    <h3 style="font-size:.85rem;color:var(--muted);margin-bottom:12px">最大文件（Top 10）</h3>
+  <div class="pane" id="pane-top" style="padding:14px;overflow:auto">
+    <h3 style="font-size:.8rem;color:var(--muted);margin-bottom:10px">最大文件 Top 10</h3>
     <div id="top-files"><p style="color:var(--muted)">扫描完成后显示。</p></div>
   </div>
 
-  <!-- Newest Files Pane -->
-  <div class="pane" id="pane-newest" style="padding:16px;overflow:auto">
-    <h3 style="font-size:.85rem;color:var(--muted);margin-bottom:12px">最近修改文件（Top 5）</h3>
+  <div class="pane" id="pane-newest" style="padding:14px;overflow:auto">
+    <h3 style="font-size:.8rem;color:var(--muted);margin-bottom:10px">最近修改 Top 5</h3>
     <div id="newest-files"><p style="color:var(--muted)">扫描完成后显示。</p></div>
   </div>
-
-  <!-- Analysis Pane -->
-  <div class="pane" id="pane-analysis" style="padding:16px;overflow:auto">
-    <h3 style="font-size:.85rem;color:var(--muted);margin-bottom:10px">AI 文件结构分析</h3>
-    <p style="font-size:.8rem;color:var(--muted);margin-bottom:12px">
-      扫描完成后，使用 Native NeurX 对文件结构进行智能分析。需要配置 NEURX_API_KEY。
-    </p>
-    <button class="btn btn-analyze" id="btnAnalyze" disabled style="max-width:220px;margin-bottom:14px">
-      ✦ AI 分析文件结构
-    </button>
-    <div class="analysis-box" id="analysis-result">尚未分析。</div>
-  </div>
 </main>
+
 </div>
 <div class="toast" id="toast"></div>
 
 <script>
 'use strict';
-// ── Utilities ──────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
-const BAR_COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6',
-                    '#ec4899','#06b6d4','#84cc16','#f97316','#a78bfa'];
+const BAR_COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#a78bfa'];
 
-function fmt(n) {
-  if (typeof n !== 'number') return n;
-  if (n >= 1e9) return (n/1e9).toFixed(1)+'G';
-  if (n >= 1e6) return (n/1e6).toFixed(1)+'M';
-  if (n >= 1e3) return (n/1e3).toFixed(1)+'K';
-  return n+' B';
+// ── Formatting ────────────────────────────────────────────────────────────
+function fmtSize(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(2)+' GB'}
+function fmtTime(iso){if(!iso)return'—';try{return new Date(iso).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}catch{return iso.slice(0,16)}}
+function fmtRel(iso){if(!iso)return'';const d=(Date.now()-new Date(iso))/1000;if(d<60)return'刚刚';if(d<3600)return Math.floor(d/60)+'分钟前';if(d<86400)return Math.floor(d/3600)+'小时前';return Math.floor(d/86400)+'天前'}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function toast(msg,dur=2500){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),dur)}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');$(btn.dataset.pane).classList.add('active');
+}));
+document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>$('scanPath').value=b.dataset.p));
+
+// ── State ─────────────────────────────────────────────────────────────────
+let scanActive=false,st={files:0,dirs:0,bytes:0,skipped:0,startMs:0};
+let extCounts={},sizeBuckets={},largest=[],newest=[],scanPath='';
+let rowBuf=[],rowTimer=null;
+const MAX_ROWS=2000;
+
+// ── Live stats ─────────────────────────────────────────────────────────────
+function updateStats(){
+  $('st-files').textContent=st.files.toLocaleString();
+  $('st-dirs').textContent=st.dirs.toLocaleString();
+  $('st-size').textContent=fmtSize(st.bytes);
+  $('st-skipped').textContent=st.skipped;
+  const s=st.startMs?(Date.now()-st.startMs)/1000:0;
+  $('st-elapsed').textContent=s.toFixed(1)+'s';
+  $('st-speed').textContent=s>0?Math.round(st.files/s)+' f/s':'—';
+  const pct=Math.min(100,(st.files/parseInt($('limit').value||8000,10))*100);
+  $('progress-bar').style.width=pct+'%';
 }
-function fmtSize(bytes) {
-  if (bytes < 1024) return bytes+' B';
-  if (bytes < 1048576) return (bytes/1024).toFixed(1)+' KB';
-  if (bytes < 1073741824) return (bytes/1048576).toFixed(1)+' MB';
-  return (bytes/1073741824).toFixed(2)+' GB';
-}
-function fmtTime(iso) {
-  if (!iso) return '—';
-  try { return new Date(iso).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
-  catch { return iso.slice(0,16); }
-}
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function toast(msg, dur=2500) {
-  const t=$('toast'); t.textContent=msg; t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'), dur);
-}
-
-// ── State ──────────────────────────────────────────────────────────────────
-let evtSource = null, scanActive = false;
-let st = {files:0, dirs:0, bytes:0, skipped:0, startMs:0};
-let extCounts = {}, sizeBuckets = {}, largest = [], newest = [];
-let scanPath = '';
-// Row buffer for batched DOM updates
-let rowBuf = [], rowTimer = null;
-const MAX_ROWS = 2000; // keep last N rows in table
-
-// ── Tabs ───────────────────────────────────────────────────────────────────
-document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
-    document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
-    btn.classList.add('active');
-    $(btn.dataset.pane).classList.add('active');
-  });
-});
-
-// ── Presets ────────────────────────────────────────────────────────────────
-document.querySelectorAll('.preset').forEach(b => {
-  b.addEventListener('click', () => { $('scanPath').value = b.dataset.p; });
-});
-
-// ── Helpers for live stats display ────────────────────────────────────────
-function updateStats() {
-  $('st-files').textContent = st.files.toLocaleString();
-  $('st-dirs').textContent = st.dirs.toLocaleString();
-  $('st-size').textContent = fmtSize(st.bytes);
-  $('st-skipped').textContent = st.skipped;
-  const elapsedMs = Date.now() - st.startMs;
-  const elapsedS = elapsedMs / 1000;
-  $('st-elapsed').textContent = elapsedS.toFixed(1)+'s';
-  const fps = elapsedS > 0 ? (st.files / elapsedS).toFixed(0) : '—';
-  $('st-speed').textContent = fps+' f/s';
-  // Fake progress: fills based on files vs limit
-  const pct = Math.min(100, (st.files / parseInt($('limit').value||8000,10)) * 100);
-  $('progress-bar').style.width = pct+'%';
-}
-
-function updateExtBars() {
-  const sorted = Object.entries(extCounts).sort(([,a],[,b])=>b-a).slice(0,12);
-  const max = sorted[0]?.[1] || 1;
-  $('ext-bars').innerHTML = sorted.map(([ext,count],i) => `
+function updateExtBars(){
+  const sorted=Object.entries(extCounts).sort(([,a],[,b])=>b-a).slice(0,10);
+  const max=sorted[0]?.[1]||1;
+  $('ext-bars').innerHTML=sorted.map(([ext,count],i)=>`
     <div class="ext-bar-row">
       <span class="ext-label" title="${esc(ext)}">${esc(ext)}</span>
       <div class="ext-bar"><div class="ext-bar-fill" style="width:${(count/max*100).toFixed(1)}%;background:${BAR_COLORS[i%10]}"></div></div>
       <span class="ext-count">${count}</span>
     </div>`).join('');
 }
-
-function updateSizeBars() {
-  const labels = ['<1K','1K-10K','10K-100K','100K-1M','>1M'];
-  const vals = labels.map(l => sizeBuckets[l]||0);
-  const max = Math.max(...vals, 1);
-  $('size-bars').innerHTML = labels.map((l,i)=>`
+function updateSizeBars(){
+  const labels=['<1K','1K-10K','10K-100K','100K-1M','>1M'];
+  const vals=labels.map(l=>sizeBuckets[l]||0);
+  const max=Math.max(...vals,1);
+  $('size-bars').innerHTML=labels.map((l,i)=>`
     <div class="bucket-row">
       <span class="bucket-label">${l}</span>
       <div class="bucket-bar"><div class="bucket-fill" style="width:${(vals[i]/max*100).toFixed(1)}%"></div></div>
       <span class="bucket-count">${vals[i].toLocaleString()}</span>
     </div>`).join('');
 }
+function setStatus(msg){$('toolbar-status').textContent=msg;$('st-msg').textContent=msg;$('hdr-status').textContent=msg.slice(0,28)+(msg.length>28?'…':'')}
 
-function flushRows() {
-  rowTimer = null;
-  if (!rowBuf.length) return;
-  const tbody = $('file-tbody');
-  const frag = document.createDocumentFragment();
-  for (const html of rowBuf) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = html;
-    frag.appendChild(tr);
+// ── File table ─────────────────────────────────────────────────────────────
+function flushRows(){
+  rowTimer=null;if(!rowBuf.length)return;
+  const tbody=$('file-tbody'),frag=document.createDocumentFragment();
+  rowBuf.forEach(html=>{const tr=document.createElement('tr');tr.innerHTML=html;frag.appendChild(tr)});
+  rowBuf=[];tbody.appendChild(frag);
+  while(tbody.rows.length>MAX_ROWS)tbody.deleteRow(0);
+}
+function queueRow(html){rowBuf.push(html);if(!rowTimer)rowTimer=setTimeout(flushRows,80)}
+function addFileRow(d){
+  const extPill=d.ext?`<span class="ext-pill">${esc(d.ext)}</span>`:'—';
+  queueRow(`<td class="path-col" title="${esc(d.path)}">${esc(d.path)}</td><td class="ext-col">${extPill}</td><td class="size-col">${fmtSize(d.size||0)}</td><td class="time-col">${fmtTime(d.mtime)}</td>`);
+}
+function renderTopFiles(list,id){
+  if(!list?.length){$(id).innerHTML='<p style="color:var(--muted)">无数据。</p>';return}
+  $(id).innerHTML=list.map((f,i)=>`<div class="top-file"><div class="fp">${i+1}. ${esc(f.path)}</div><div class="fs">${fmtSize(f.size||0)} · ${fmtTime(f.mtime)}</div></div>`).join('');
+}
+
+// ── File scan SSE ──────────────────────────────────────────────────────────
+function resetScan(){
+  st={files:0,dirs:0,bytes:0,skipped:0,startMs:Date.now()};
+  extCounts={};sizeBuckets={};largest=[];newest=[];rowBuf=[];
+  if(rowTimer){clearTimeout(rowTimer);rowTimer=null}
+  $('file-tbody').innerHTML='';$('file-hint').style.display='none';
+  $('ext-bars').innerHTML='<p style="font-size:.72rem;color:var(--muted)">扫描中…</p>';
+  $('size-bars').innerHTML='';
+  $('top-files').innerHTML='<p style="color:var(--muted)">扫描进行中…</p>';
+  $('newest-files').innerHTML='<p style="color:var(--muted)">扫描进行中…</p>';
+  $('progress-bar').style.width='0%';$('btnAnalyze').disabled=true;updateStats();
+}
+
+function handleScanEvent(type,d){
+  if(type==='start'){setStatus('扫描中: '+d.path);return}
+  if(type==='file'){
+    st.files++;st.bytes+=(d.size||0);
+    if(d.ext)extCounts[d.ext]=(extCounts[d.ext]||0)+1;
+    const sz=d.size||0,bk=sz<1024?'<1K':sz<10240?'1K-10K':sz<102400?'10K-100K':sz<1048576?'100K-1M':'>1M';
+    sizeBuckets[bk]=(sizeBuckets[bk]||0)+1;
+    largest=[...largest,{path:d.path,size:d.size,mtime:d.mtime}].sort((a,b)=>b.size-a.size).slice(0,10);
+    newest=[...newest,{path:d.path,size:d.size,mtime:d.mtime}].sort((a,b)=>(b.mtime||'')>(a.mtime||'')?1:-1).slice(0,5);
+    addFileRow(d);
+    if(st.files%50===0||st.files<20)updateStats();
+    if(st.files%300===0){updateExtBars();updateSizeBars()}
+    return;
   }
-  rowBuf = [];
-  tbody.appendChild(frag);
-  // Trim to MAX_ROWS
-  while (tbody.rows.length > MAX_ROWS) tbody.deleteRow(0);
-}
-
-function queueRow(html) {
-  rowBuf.push(html);
-  if (!rowTimer) rowTimer = setTimeout(flushRows, 80);
-}
-
-function addFileRow(d) {
-  const name = d.path.split('/').pop();
-  const extPill = d.ext ? `<span class="ext-pill">${esc(d.ext)}</span>` : '—';
-  queueRow(`
-    <td class="path-col" title="${esc(d.path)}">${esc(d.path)}</td>
-    <td class="ext-col">${extPill}</td>
-    <td class="size-col">${fmtSize(d.size||0)}</td>
-    <td class="time-col">${fmtTime(d.mtime)}</td>`);
-}
-
-function addDirRow(d) {
-  queueRow(`
-    <td class="path-col dir-row" title="${esc(d.path)}" colspan="4">📁 ${esc(d.path)}</td>`);
-}
-
-function renderTopFiles(list, containerId, label='大小') {
-  if (!list || !list.length) { $(containerId).innerHTML='<p style="color:var(--muted)">无数据。</p>'; return; }
-  $(containerId).innerHTML = list.map((f,i)=>`
-    <div class="top-file">
-      <div class="fp">${i+1}. ${esc(f.path)}</div>
-      <div class="fs">${label}: ${fmtSize(f.size||0)} &nbsp;·&nbsp; ${fmtTime(f.mtime)}</div>
-    </div>`).join('');
-}
-
-function setStatus(msg) {
-  $('toolbar-status').textContent = msg;
-  $('st-msg').textContent = msg;
-  $('hdr-status').textContent = msg.slice(0,30)+(msg.length>30?'…':'');
-}
-
-// ── Reset ──────────────────────────────────────────────────────────────────
-function resetScan() {
-  st = {files:0, dirs:0, bytes:0, skipped:0, startMs:Date.now()};
-  extCounts = {}; sizeBuckets = {}; largest = []; newest = [];
-  rowBuf = [];
-  if (rowTimer) { clearTimeout(rowTimer); rowTimer=null; }
-  $('file-tbody').innerHTML = '';
-  $('file-hint').style.display = 'none';
-  $('ext-bars').innerHTML = '';
-  $('size-bars').innerHTML = '';
-  $('top-files').innerHTML = '<p style="color:var(--muted)">扫描进行中…</p>';
-  $('newest-files').innerHTML = '<p style="color:var(--muted)">扫描进行中…</p>';
-  $('analysis-result').textContent = '尚未分析。';
-  $('progress-bar').style.width = '0%';
-  $('btnAnalyze').disabled = true;
-  updateStats();
-}
-
-// ── SSE connection ─────────────────────────────────────────────────────────
-function startScan() {
-  const key = $('apiKey').value.trim();
-  const dirPath = $('scanPath').value.trim();
-  if (!dirPath) { toast('请输入目录路径'); return; }
-
-  if (evtSource) { evtSource.close(); evtSource=null; }
-  scanActive = true;
-  scanPath = dirPath;
-  resetScan();
-  $('btnScan').disabled = true;
-  $('btnStop').disabled = false;
-  setStatus('正在连接…');
-
-  // Inject auth via URL param workaround (SSE doesn't support custom headers)
-  // We pass key as query param and validate server-side
-  const params = new URLSearchParams({
-    path: dirPath,
-    limit: $('limit').value,
-    depth: $('depth').value,
-    _key: key,  // server reads from ?_key when Authorization header unavailable
-  });
-
-  // Reopen with fetch+ReadableStream to send Authorization header properly
-  // EventSource doesn't support headers, so we use a streaming fetch instead
-  const controller = new AbortController();
-  window._scanAbort = controller;
-
-  fetch(`/api/v1/files/scan?${params}`, {
-    headers: {'authorization': 'Bearer '+key},
-    signal: controller.signal,
-  }).then(async res => {
-    if (!res.ok) {
-      const txt = await res.text().catch(()=>'');
-      setStatus(`错误 HTTP ${res.status}: ${txt}`);
-      stopScan(); return;
-    }
-    setStatus('扫描进行中…');
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-
-    while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, {stream:true});
-      // Parse SSE lines
-      const parts = buf.split('\n\n');
-      buf = parts.pop() || '';
-      for (const block of parts) {
-        const eventMatch = block.match(/^event: (\w+)/m);
-        const dataMatch = block.match(/^data: (.+)/m);
-        if (!dataMatch) continue;
-        const eventType = eventMatch ? eventMatch[1] : 'message';
-        let data;
-        try { data = JSON.parse(dataMatch[1]); } catch { continue; }
-        handleEvent(eventType, data);
-      }
-    }
-    onScanComplete();
-  }).catch(err => {
-    if (err.name !== 'AbortError') {
-      setStatus('连接错误: '+err.message);
-      toast('扫描失败: '+err.message);
-    }
-    stopScan();
-  });
-}
-
-function handleEvent(type, d) {
-  switch (type) {
-    case 'start':
-      setStatus(`正在扫描: ${d.path}`);
-      break;
-    case 'file':
-      st.files++;
-      st.bytes += d.size || 0;
-      if (d.ext) extCounts[d.ext] = (extCounts[d.ext]||0)+1;
-      // Update size buckets
-      const sz = d.size||0;
-      const bk = sz<1024?'<1K':sz<10240?'1K-10K':sz<102400?'10K-100K':sz<1048576?'100K-1M':'>1M';
-      sizeBuckets[bk] = (sizeBuckets[bk]||0)+1;
-      // Track largest
-      largest = [...largest, {path:d.path, size:d.size, mtime:d.mtime}]
-        .sort((a,b)=>b.size-a.size).slice(0,10);
-      newest = [...newest, {path:d.path, size:d.size, mtime:d.mtime}]
-        .sort((a,b)=>(b.mtime||'')>(a.mtime||'')?1:-1).slice(0,5);
-      addFileRow(d);
-      // Throttle UI updates
-      if (st.files % 50 === 0 || st.files < 20) {
-        updateStats();
-        if (st.files % 200 === 0) { updateExtBars(); updateSizeBars(); }
-      }
-      break;
-    case 'dir':
-      st.dirs++;
-      // addDirRow(d); // Optionally show dirs — disabled for performance
-      break;
-    case 'progress':
-      Object.assign(st, {files:d.files, dirs:d.dirs, bytes:d.bytes});
-      updateStats();
-      break;
-    case 'done':
-      extCounts = d.ext_counts || extCounts;
-      sizeBuckets = d.size_buckets || sizeBuckets;
-      largest = d.largest || largest;
-      newest = d.newest || newest;
-      Object.assign(st, {files:d.files, dirs:d.dirs, bytes:d.bytes, skipped:d.skipped||0});
-      break;
-    case 'error':
-      setStatus('错误: '+(d.message||'未知错误'));
-      toast('扫描出错: '+(d.message||''));
-      break;
+  if(type==='dir'){st.dirs++;return}
+  if(type==='progress'){Object.assign(st,{files:d.files,dirs:d.dirs,bytes:d.bytes});updateStats();return}
+  if(type==='done'){
+    if(d.ext_counts)extCounts=d.ext_counts;if(d.size_buckets)sizeBuckets=d.size_buckets;
+    if(d.largest)largest=d.largest;if(d.newest)newest=d.newest;
+    Object.assign(st,{files:d.files,dirs:d.dirs,bytes:d.bytes,skipped:d.skipped||0});
+    return;
   }
+  if(type==='error'){setStatus('错误: '+(d.message||''));toast('扫描出错: '+d.message)}
 }
 
-function onScanComplete() {
-  flushRows();
-  updateStats();
-  updateExtBars();
-  updateSizeBars();
-  renderTopFiles(largest, 'top-files', '大小');
-  renderTopFiles(newest, 'newest-files', '大小');
-  $('progress-bar').style.width = '100%';
-  const elapsed = ((Date.now()-st.startMs)/1000).toFixed(1);
-  setStatus(`扫描完成 — ${st.files.toLocaleString()} 个文件, ${fmtSize(st.bytes)}, 耗时 ${elapsed}s`);
-  toast(`✓ 扫描完成: ${st.files.toLocaleString()} 个文件`);
-  stopScan();
-  $('btnAnalyze').disabled = false;
+function startScan(){
+  const key=$('apiKey').value.trim(),dirPath=$('scanPath').value.trim();
+  if(!dirPath){toast('请输入目录路径');return}
+  if(window._scanAbort)window._scanAbort.abort();
+  scanActive=true;scanPath=dirPath;resetScan();
+  $('btnScan').disabled=true;$('btnStop').disabled=false;setStatus('连接中…');
+  const ctrl=new AbortController();window._scanAbort=ctrl;
+  const params=new URLSearchParams({path:dirPath,limit:$('limit').value,depth:$('depth').value});
+  fetch(`/api/v1/files/scan?${params}`,{headers:{'authorization':'Bearer '+key},signal:ctrl.signal})
+    .then(async res=>{
+      if(!res.ok){setStatus('错误 HTTP '+res.status);stopScan();return}
+      setStatus('扫描进行中…');
+      const reader=res.body.getReader(),dec=new TextDecoder();let buf='';
+      for(;;){
+        const{done,value}=await reader.read();if(done)break;
+        buf+=dec.decode(value,{stream:true});
+        const parts=buf.split('\n\n');buf=parts.pop()||'';
+        for(const blk of parts){
+          const em=blk.match(/^event: (\w+)/m),dm=blk.match(/^data: (.+)/m);
+          if(!dm)continue;let d;try{d=JSON.parse(dm[1])}catch{continue}
+          handleScanEvent(em?em[1]:'message',d);
+        }
+      }
+      onScanComplete();
+    }).catch(err=>{if(err.name!=='AbortError'){setStatus('连接错误: '+err.message);toast(err.message)}stopScan()});
 }
 
-function stopScan() {
-  scanActive = false;
-  if (window._scanAbort) { window._scanAbort.abort(); window._scanAbort=null; }
-  $('btnScan').disabled = false;
-  $('btnStop').disabled = true;
+function onScanComplete(){
+  flushRows();updateStats();updateExtBars();updateSizeBars();
+  renderTopFiles(largest,'top-files');renderTopFiles(newest,'newest-files');
+  $('progress-bar').style.width='100%';
+  const s=((Date.now()-st.startMs)/1000).toFixed(1);
+  setStatus(`完成 — ${st.files.toLocaleString()} 个文件, ${fmtSize(st.bytes)}, 耗时 ${s}s`);
+  toast('✓ 扫描完成: '+st.files.toLocaleString()+' 个文件');
+  stopScan();$('btnAnalyze').disabled=false;
+}
+
+function stopScan(){
+  scanActive=false;if(window._scanAbort){window._scanAbort.abort();window._scanAbort=null}
+  $('btnScan').disabled=false;$('btnStop').disabled=true;
 }
 
 // ── AI Analysis ────────────────────────────────────────────────────────────
-$('btnAnalyze').addEventListener('click', async () => {
-  const key = $('apiKey').value.trim();
-  if (!key) { toast('请先输入 API 密钥'); return; }
+let aiCount=0;
 
-  $('analysis-result').textContent = '⏳ 正在请求 AI 分析，请稍候（约 60 秒）…';
-  $('btnAnalyze').disabled = true;
+function renderAiCard(rec,isNew=false){
+  const list=$('ai-list');
+  // Remove empty placeholder
+  const empty=list.querySelector('.ai-empty');if(empty)empty.remove();
 
-  // Build metrics summary
-  const topExts = Object.entries(extCounts).sort(([,a],[,b])=>b-a).slice(0,5)
-    .map(([e,c])=>`${e}:${c}`).join(',');
-  const metrics = {
-    total_files: st.files,
-    total_dirs: st.dirs,
-    total_size_mb: (st.bytes/1048576).toFixed(1),
-    top_extensions: topExts,
-    largest_file_mb: largest[0] ? (largest[0].size/1048576).toFixed(2)+'MB' : 'N/A',
-  };
+  const card=document.createElement('div');
+  card.className='ai-card'+(isNew?' new-flash':'');
+  card.dataset.id=rec.id;
 
-  try {
-    const r = await fetch('/api/v1/neurx/analyze', {
-      method: 'POST',
-      headers: {'content-type':'application/json','authorization':'Bearer '+key},
-      body: JSON.stringify({
-        analysis_type: 'file_structure',
-        period: new Date().toISOString().slice(0,7),
-        metrics,
-        question: `目录 "${esc(scanPath)}" 包含 ${st.files} 个文件，${fmtSize(st.bytes)}。主要文件类型: ${topExts}。请分析此代码/数据仓库的结构特征和潜在风险。`,
-        request_id: 'filescan-'+Date.now(),
+  const shortPath=rec.scan_path.split('/').slice(-2).join('/') || rec.scan_path;
+  const topExts=Object.entries(rec.metrics).filter(([k])=>k==='total_files'||k==='top_extensions'||k==='total_size_mb').map(([k,v])=>`${esc(k)}: ${esc(v)}`).join(' · ');
+  const metaTags=[
+    rec.metrics.total_files?`${rec.metrics.total_files}文件`:'',
+    rec.metrics.total_size_mb?`${rec.metrics.total_size_mb}MB`:'',
+    rec.ai_backend?rec.ai_backend:'',
+  ].filter(Boolean).map(t=>`<span class="ai-tag">${esc(t)}</span>`).join('');
+
+  card.innerHTML=`
+    <div class="ai-card-head">
+      <div class="ai-path" title="${esc(rec.scan_path)}">📁 ${esc(shortPath)}</div>
+      <div class="ai-time">${fmtRel(rec.timestamp)} · ${fmtTime(rec.timestamp)}</div>
+      <div class="ai-meta">${metaTags}</div>
+    </div>
+    <div class="ai-body">
+      <div class="ai-trunc">${esc(rec.ai_analysis||'（无结果）')}</div>
+      <div class="ai-model">模型: ${esc(rec.ai_model||'—')} · ${rec.prompt_tokens||0}+${rec.completion_tokens||0} tokens</div>
+      <div class="ai-disclaimer">${esc(rec.disclaimer||'')}</div>
+    </div>`;
+
+  card.addEventListener('click',()=>card.classList.toggle('open'));
+  if(isNew)card.classList.add('open'); // auto-expand latest
+
+  // Prepend (newest on top)
+  list.insertBefore(card,list.firstChild);
+  aiCount++;
+  $('ai-count-label').textContent=`最新结果在上方 · 共 ${aiCount} 条`;
+  $('hdr-ai-count').textContent=`AI分析: ${aiCount}`;
+}
+
+function loadAiHistory(records){
+  // records are already newest-first from server
+  records.forEach(rec=>renderAiCard(rec,false));
+}
+
+// ── Analysis SSE subscription ──────────────────────────────────────────────
+function connectAnalysisStream(key){
+  const ctrl=new AbortController();window._analysisAbort=ctrl;
+  fetch('/api/v1/analysis/events',{headers:{'authorization':'Bearer '+key},signal:ctrl.signal})
+    .then(async res=>{
+      if(!res.ok)return;
+      const reader=res.body.getReader(),dec=new TextDecoder();let buf='';
+      for(;;){
+        const{done,value}=await reader.read();if(done)break;
+        buf+=dec.decode(value,{stream:true});
+        const parts=buf.split('\n\n');buf=parts.pop()||'';
+        for(const blk of parts){
+          if(blk.startsWith(':'))continue; // keepalive
+          const em=blk.match(/^event: (\w+)/m),dm=blk.match(/^data: (.+)/m);
+          if(!dm)continue;let d;try{d=JSON.parse(dm[1])}catch{continue}
+          const type=em?em[1]:'analysis';
+          if(type==='history'){loadAiHistory(d);aiCount=d.length;$('ai-count-label').textContent=`最新结果在上方 · 共 ${aiCount} 条`;$('hdr-ai-count').textContent=`AI分析: ${aiCount}`}
+          else if(type==='analysis'){renderAiCard(d,true);$('live-badge').style.animation='pulse 1s 3'}
+        }
+      }
+      // reconnect after disconnect
+      setTimeout(()=>connectAnalysisStream($('apiKey').value.trim()),3000);
+    }).catch(()=>setTimeout(()=>connectAnalysisStream($('apiKey').value.trim()),5000));
+}
+
+// ── Trigger AI analysis ────────────────────────────────────────────────────
+$('btnAnalyze').addEventListener('click',async()=>{
+  const key=$('apiKey').value.trim();
+  if(!key){toast('请先输入 API 密钥');return}
+  $('btnAnalyze').disabled=true;
+  $('btnAnalyze').textContent='⏳ 分析中…';
+  toast('AI 分析中，请稍候…',60000);
+
+  const topExts=Object.entries(extCounts).sort(([,a],[,b])=>b-a).slice(0,5).map(([e,c])=>`${e}:${c}`).join(',');
+  try{
+    const r=await fetch('/api/v1/files/analyze',{
+      method:'POST',
+      headers:{'content-type':'application/json','authorization':'Bearer '+key},
+      body:JSON.stringify({
+        analysis_type:'file_structure',
+        scan_path:scanPath,
+        metrics:{total_files:st.files,total_dirs:st.dirs,total_size_mb:(st.bytes/1048576).toFixed(1),top_extensions:topExts,largest_file:largest[0]?(largest[0].size/1048576).toFixed(2)+'MB':'N/A'},
+        question:`目录 "${scanPath}" 包含 ${st.files} 个文件，${fmtSize(st.bytes)}。主要文件类型: ${topExts}。请分析此仓库的结构特征和潜在改进点，用中文回复。`,
       }),
-      signal: AbortSignal.timeout(300000),
+      signal:AbortSignal.timeout(300000),
     });
-    if (!r.ok) throw new Error('HTTP '+r.status);
-    const d = await r.json();
-    $('analysis-result').textContent =
-      (d.ai_analysis||'（无结果）')+
-      '\n\n—\n后端: '+d.ai_backend+' | 模型: '+d.ai_model+
-      '\n提示tokens: '+d.prompt_tokens+' | 生成tokens: '+d.completion_tokens+
-      '\n\n'+d.disclaimer;
-  } catch(e) {
-    $('analysis-result').textContent = '分析失败: '+e.message;
-  } finally {
-    $('btnAnalyze').disabled = false;
-  }
+    if(!r.ok)throw new Error('HTTP '+r.status+': '+await r.text().catch(()=>''));
+    // SSE will auto-update the sidebar; just notify user
+    toast('✓ AI 分析完成，已添加到左侧历史');
+  }catch(e){toast('分析失败: '+e.message,4000)}
+  finally{$('btnAnalyze').disabled=false;$('btnAnalyze').textContent='✦ AI 分析此目录'}
 });
 
-// ── Event listeners ────────────────────────────────────────────────────────
-$('btnScan').addEventListener('click', startScan);
-$('btnStop').addEventListener('click', () => {
-  stopScan();
-  flushRows();
-  updateStats(); updateExtBars(); updateSizeBars();
+// ── Buttons ───────────────────────────────────────────────────────────────
+$('btnScan').addEventListener('click',startScan);
+$('btnStop').addEventListener('click',()=>{
+  stopScan();flushRows();updateStats();updateExtBars();updateSizeBars();
   setStatus('已停止 — '+st.files.toLocaleString()+' 个文件');
-  $('btnAnalyze').disabled = st.files === 0;
+  $('btnAnalyze').disabled=st.files===0;
 });
-$('scanPath').addEventListener('keydown', e => { if (e.key==='Enter') startScan(); });
+$('scanPath').addEventListener('keydown',e=>{if(e.key==='Enter')startScan()});
 
-// Live clock for elapsed time during scan
-setInterval(()=>{ if(scanActive && st.startMs) {
-  const s = ((Date.now()-st.startMs)/1000).toFixed(1);
-  $('st-elapsed').textContent = s+'s';
-  const fps = st.startMs ? (st.files/((Date.now()-st.startMs)/1000)).toFixed(0) : '—';
-  $('st-speed').textContent = fps+' f/s';
-}}, 500);
+// ── Live clock ────────────────────────────────────────────────────────────
+setInterval(()=>{
+  if(scanActive&&st.startMs){
+    const s=((Date.now()-st.startMs)/1000).toFixed(1);$('st-elapsed').textContent=s+'s';
+    $('st-speed').textContent=Math.round(st.files/((Date.now()-st.startMs)/1000))+' f/s';
+  }
+},500);
+
+// ── Init: connect to analysis stream ─────────────────────────────────────
+// Auto-connect on page load (dev mode has no auth)
+connectAnalysisStream('');
+// Re-connect when API key changes
+let reconnectTimer=null;
+$('apiKey').addEventListener('input',()=>{
+  clearTimeout(reconnectTimer);
+  reconnectTimer=setTimeout(()=>{
+    if(window._analysisAbort)window._analysisAbort.abort();
+    connectAnalysisStream($('apiKey').value.trim());
+  },800);
+});
 </script>
 </body>
 </html>

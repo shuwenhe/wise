@@ -1,0 +1,9 @@
+{"request_id": "wise23-1798017900-23-0", "target": 23, "repeat": 1, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 15050, "run_to_finish_ms": 15053}
+{"request_id": "wise23-1798017915-23-1", "target": 23, "repeat": 2, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 14476, "run_to_finish_ms": 14479}
+{"request_id": "wise23-1798017930-64-0", "target": 64, "repeat": 1, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 25288, "run_to_finish_ms": 25292}
+{"request_id": "wise23-1798017956-64-1", "target": 64, "repeat": 2, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 24355, "run_to_finish_ms": 24358}
+{"request_id": "wise23-1798017980-128-0", "target": 128, "repeat": 1, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 48670, "run_to_finish_ms": 48674}
+{"request_id": "wise23-1798018030-128-1", "target": 128, "repeat": 2, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 47491, "run_to_finish_ms": 47494}
+{"request_id": "wise23-1798018079-256-0", "target": 256, "repeat": 1, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": 92920, "run_to_finish_ms": 92923}
+{"request_id": "wise23-1798018172-256-1", "target": 256, "repeat": 2, "admission_to_queue_ms": 1, "queue_ms": 0, "run_to_first_token_ms": 90639, "run_to_finish_ms": 90643}
+{"request_id": "wise23-1798018264-476-0", "target": 476, "repeat": 1, "admission_to_queue_ms": 0, "queue_ms": 0, "run_to_first_token_ms": null, "run_to_finish_ms": 169802}

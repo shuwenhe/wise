@@ -18,6 +18,7 @@ assert.equal(facts.find(x=>x.evidence[0]==='current_revenue').classification,'MI
 assert.equal(facts.find(x=>x.evidence[0]==='current_cost').classification,'DETERMINISTIC_CALCULATION');
 const prompt=buildModelPrompt(e,'Compare labelled costs');
 assert.ok(prompt.includes('40.00'));assert.ok(prompt.includes('2026-08'));assert.ok(prompt.includes('CNY'));assert.ok(prompt.includes("E1"));assert.ok(!prompt.includes(e.fingerprint));assert.equal(e.fingerprint.length,64);assert.ok(prompt.includes('null'));assert.ok(!prompt.includes('20000000-0000-0000-0000-000000000001'));assert.ok(Buffer.byteLength(prompt)<700);
+const view=JSON.parse(prompt.slice(3,prompt.indexOf('; arrays:')));assert.deepEqual(view.revenue,[null,null,null,null]);assert.deepEqual(view.cost,['40.00','20.00','20.00','100.00']);assert.deepEqual(view.quality,[e.data_quality.revenue,e.data_quality.cost]);assert.equal(view.period,'2026-08');assert.equal(view.compare_to,'2026-07');assert.equal(view.currency,'CNY');
 assert.throws(()=>buildModelPrompt(e,'x'.repeat(2000)),/prompt budget/);
 assert.throws(()=>buildModelPrompt(e,'界'.repeat(1000)),/prompt budget/);
 const structured=validateAnalysis('{"recommendations":[{"code":"review_cost_change","evidence":["cost_change"]}],"risks":[{"code":"unclassified_cost","evidence":["cost_change"]}],"hypotheses":[{"code":"cost_mix","evidence":["cost_change"]}]}',e);

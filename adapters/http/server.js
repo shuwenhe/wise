@@ -25,6 +25,79 @@ let neurxActive = 0;
 const maxBody = setting('WISE_MAX_BODY_BYTES', 8192, 1, 8192);
 const restartDelay = setting('WISE_RESTART_DELAY_MS', 250, 10, 60000);
 let child = null, active = null, queue = [], restarting = null, shuttingDown = false;
+
+// ── Analysis history store + SSE pub/sub ──────────────────────────────────
+const analysisStore = [];   // newest first, capped at 30
+const analysisClients = new Set();
+
+function publishAnalysis(record) {
+  analysisStore.unshift(record);
+  if (analysisStore.length > 30) analysisStore.pop();
+  for (const r of analysisClients) {
+    if (r.destroyed) { analysisClients.delete(r); continue; }
+    r.write(`event: analysis\ndata: ${JSON.stringify(record)}\n\n`);
+  }
+}
+
+function handleAnalysisEvents(req, res) {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache', 'connection': 'keep-alive', 'x-accel-buffering': 'no',
+  });
+  if (analysisStore.length) {
+    res.write(`event: history\ndata: ${JSON.stringify(analysisStore)}\n\n`);
+  }
+  analysisClients.add(res);
+  const ka = setInterval(() => {
+    if (res.destroyed) { clearInterval(ka); analysisClients.delete(res); }
+    else res.write(': ka\n\n');
+  }, 25000);
+  res.on('close', () => { clearInterval(ka); analysisClients.delete(res); });
+}
+
+async function handleFilesAnalyze(req, res) {
+  const chunks = []; let bytes = 0, rejected = false;
+  req.on('data', chunk => {
+    bytes += chunk.length;
+    if (bytes > neurxMaxBody) { if (!rejected) { rejected = true; res.writeHead(413).end('request too large'); } }
+    else if (!rejected) chunks.push(chunk);
+  });
+  req.on('end', async () => {
+    if (rejected || res.destroyed) return;
+    let body;
+    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return res.writeHead(400).end('invalid JSON'); }
+    if (neurxActive >= neurxMaxConcurrency) return res.writeHead(429).end('busy');
+    neurxActive++;
+    const reqId = `filescan-${Date.now()}`;
+    let client;
+    try { client = neurxClient.getClient(); } catch (err) {
+      neurxActive--;
+      return res.writeHead(503).end(JSON.stringify({error: err.message}));
+    }
+    try {
+      const result = await decisionsClient.analyze(body, reqId);
+      const record = {
+        id: reqId,
+        scan_path: body.scan_path || body.analysis_type || '/',
+        timestamp: new Date().toISOString(),
+        metrics: body.metrics || {},
+        question: body.question || '',
+        ai_analysis: result.ai_analysis,
+        ai_model: result.ai_model,
+        ai_backend: result.ai_backend,
+        prompt_tokens: result.prompt_tokens,
+        completion_tokens: result.completion_tokens,
+        disclaimer: result.disclaimer,
+      };
+      publishAnalysis(record);
+      if (!res.destroyed) res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify(record));
+    } catch (err) {
+      if (!res.destroyed) res.writeHead(502).end(JSON.stringify({error: err.message, request_id: reqId}));
+    } finally { neurxActive--; }
+  });
+}
+
+
 function finish(item, status, body, contentType) {
   if (item.done) return;
   item.done = true; clearTimeout(item.timer);
@@ -374,11 +447,20 @@ const server = http.createServer((req,res) => {
   const HTML_HEADERS = {'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"};
   if (req.method === 'GET' && (req.url === '/' || req.url === '/files')) return res.writeHead(200, HTML_HEADERS).end(fs.readFileSync(path.join(__dirname,'public/files.html')));
   if (req.method === 'GET' && req.url === '/dashboard') return res.writeHead(200, HTML_HEADERS).end(fs.readFileSync(path.join(__dirname,'public/dashboard.html')));
-  if (req.method === 'GET' && req.url === '/files') return res.writeHead(200, HTML_HEADERS).end(fs.readFileSync(path.join(__dirname,'public/files.html')));
   if (req.method === 'GET' && req.url.startsWith('/api/v1/files/scan')) {
     const identity = authenticate(req);
     if (!identity) return res.writeHead(401, {'www-authenticate': 'Bearer'}).end('unauthorized');
     return handleFilesScan(req, res, identity);
+  }
+  if (req.method === 'GET' && req.url === '/api/v1/analysis/events') {
+    const identity = authenticate(req);
+    if (!identity) return res.writeHead(401, {'www-authenticate': 'Bearer'}).end('unauthorized');
+    return handleAnalysisEvents(req, res);
+  }
+  if (req.method === 'POST' && req.url === '/api/v1/files/analyze') {
+    const identity = authenticate(req);
+    if (!identity) { req.resume(); return res.writeHead(401, {'www-authenticate': 'Bearer'}).end('unauthorized'); }
+    return handleFilesAnalyze(req, res, identity);
   }
   if (req.method === 'GET' && req.url === '/healthz') return submit(res, '{"id":"healthz","method":"health.check","params":{}}');
   if (req.method === 'POST' && (req.url === '/api/v1/decisions/approve' || req.url === '/api/v1/decisions/reject')) {
