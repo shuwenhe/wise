@@ -1,0 +1,8 @@
+'use strict';
+const {spawn}=require('node:child_process');const readline=require('node:readline');const fs=require('node:fs');const path=require('node:path');
+const count=Number(process.env.WISE_STABILITY_REQUESTS||10000); const child=spawn(path.resolve(__dirname,'../build/wise-server'),[],{stdio:['pipe','pipe','pipe']});const samples=[];let n=0,wrong=0,instances=new Set(),stderr='';child.stderr.on('data',x=>stderr+=x);
+function sample(){try {const status=fs.readFileSync(`/proc/${child.pid}/status`,'utf8');samples.push({request:n,rss_kib:Number((status.match(/^VmRSS:\s+(\d+)/m)||[])[1]),fds:fs.readdirSync(`/proc/${child.pid}/fd`).length})}catch(e){samples.push({request:n,error:e.message})}}
+function send(){child.stdin.write(JSON.stringify({id:`s-${n}`,method:'health.check',params:{}})+'\n')}
+let deadline=setTimeout(()=>{console.error('stability timed out');child.kill('SIGKILL')},120000);
+readline.createInterface({input:child.stdout}).on('line',line=>{try{const r=JSON.parse(line);if(!r.ok||r.id!==`s-${n}`)wrong++;instances.add(r.result?.process_instance_id);n++;if(n%1000===0)sample();if(n===count)child.stdin.end();else send()}catch(e){wrong++;console.error(e);child.kill('SIGKILL')}});
+child.on('spawn',()=>{sample();send()});child.on('exit',(code,signal)=>{clearTimeout(deadline);const ok=code===0&&n===count&&wrong===0&&instances.size===1;console.log(JSON.stringify({status:ok?'PASS':'FAIL',requested:count,completed:n,success_rate:n?((n-wrong)/count):0,id_errors:wrong,instance_count:instances.size,restarts:instances.size-1,exit_code:code,signal,samples,stderr},null,2));if(!ok)process.exitCode=1});

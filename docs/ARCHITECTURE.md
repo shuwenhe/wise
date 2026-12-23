@@ -1,0 +1,7 @@
+# WISE runtime proof of concept
+
+The S process owns parsing, validation, dispatch, and health responses. It uses the native compiler's `__sys_read_string`, `__sys_write_string`, string operations and `__crypto_random` intrinsics; it does not call an unverified pointer FFI. The standalone Linux/amd64 executable reads stdin and writes stdout. Node's built-in HTTP server is a replaceable transport: POST `/api/v1/rpc` forwards a single UTF-8 JSON line, and GET `/healthz` forwards a fixed health request. One child and a serialized queue prevent response mixing. On backend exit or an active request timeout the adapter returns 502 and does not restart it. The default binding is 127.0.0.1:8080, configurable with `PORT`; `WISE_TIMEOUT_MS` controls the request deadline including queue time.
+
+Build and test with `make clean && make test`. Run with `node adapters/http/server.js`. Requirements: Linux/amd64, the S compiler at `/app/shuwen/s/bin/s` (override `S_COMPILER`), GNU make and Node.js with built-in fetch. No package installation is required.
+
+This is not an authenticated or production-hardened server. It has no tenant isolation, persistence, model integration, TLS, or restart supervision. The single worker queue is unbounded and request deadlines include time spent queued. The native string operations allocate memory, and long-running memory behavior has not been characterized; byte-at-a-time reads are intentionally simple, not optimized. The JSON parser has not been independently audited or fuzzed.
