@@ -1,0 +1,5 @@
+# Phase 2.3 — CEO reasoning
+
+**PASS (unit and disposable tests, subject to final suite evidence):** The evidence package contains source provenance and deterministic observations, including explicit nulls. Restricted model output is validated against known codes and non-null calculation references. Generated entries preserve `classification: AI_GENERATED_ANALYSIS` for compatibility and add `kind: AI_RECOMMENDATION` or `AI_HYPOTHESIS`; a risk is a hypothesis, not a verified fact. Numeric observations are taken directly from S rather than model text. Unknown fields and unsupported numeric claims fail validation.
+
+**PENDING:** general executive summary generation, evidence-linked causal explanations beyond the limited templates, quantified expected impact, calibrated confidence and broader semantic validation. Missing source completeness, accounting classification and absence of business data are explicit. This restricted schema is not proof that unrestricted model prose would be safe or accurate.

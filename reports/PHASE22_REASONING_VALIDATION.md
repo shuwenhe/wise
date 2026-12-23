@@ -1,0 +1,7 @@
+# Phase 2.2 — Reasoning and validation
+
+**PASS (unit and synthetic protocol-stub integration):** the evidence response and record now include deterministic observations with evidence references, nullable values and units. The restricted model validator additionally accepts enumerated qualitative risks and hypotheses, only with the appropriate non-null deterministic reference. It rejects unknown codes, mismatched or missing references, extra fields, numerical claims, malformed output and unsupported structures. Hypotheses and risks are labelled `AI_GENERATED_ANALYSIS`, not verified facts; generic cost classification and source completeness remain explicitly unverified. Existing recommendation-only output remains accepted.
+
+The model receives a compact view of periods, currency, S-calculated values, quality and evidence fingerprint. The complete source IDs and classified evidence remain in the durable record. Compactness reduced a reconstructed synthetic prompt from 476 to 241 local tokenizer tokens before the final optional-reasoning instructions; the current final prompt is somewhat longer. The real workflow still timed out; this is not a demonstrated performance fix.
+
+**PENDING:** unrestricted executive summaries, quantified expected impact, confidence and causal verification. The finite set of permitted statements is deliberately limited and does not establish general semantic accuracy. Independent security review and adversarial testing remain necessary.

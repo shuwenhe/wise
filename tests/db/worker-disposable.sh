@@ -51,6 +51,7 @@ node "$root/tests/db/worker.test.js"
 node "$root/tests/db/decision-worker.test.js"
 node "$root/tests/db/human-review-race.test.js"
 node "$root/tests/db/decision-http.test.js"
+if [[ "${WISE_PHASE22_REAL_NATIVE:-0}" == 1 ]]; then node "$root/tests/db/phase22-real-native.test.js"; fi
 node "$root/tests/db/transaction-timeout.test.js"
 node "$root/tests/db/finance-http.test.js"
 node "$root/tests/db/analytics.test.js"

@@ -130,18 +130,19 @@ function handleEvidence(req,res,identity) {
       const evidence=evidenceTools.buildEvidence(identity.tenant,requestId,calc.result);
       if(!reauthorize(identity,'decisions.analyze'))throw Object.assign(Error('unauthorized'),{status:401});
       client=neurxClient.getClient();inference=true;
-      const prompt='Select recommendations using only the supplied evidence. Return JSON only: {"recommendations":[{"code":"review_missing_data","evidence":["missing_information"]}]}. Allowed codes: review_missing_data (evidence missing_information), review_cost_change (evidence cost_change), review_revenue_change (evidence revenue_change). Never select a null value. Do not include numbers or other fields. Cost classification and completeness are unverified. Question (unverified): '+JSON.stringify(body.question)+' Evidence: '+JSON.stringify(evidence);
-      const answer=await client.chatCompletion([{role:'user',content:prompt}],{request_id:requestId,max_tokens:128,timeout_ms:120000});inference=false;
+      const prompt=evidenceTools.buildModelPrompt(evidence,body.question);
+      const answer=await client.chatCompletion([{role:'user',content:prompt}],{request_id:requestId,max_tokens:64,timeout_ms:120000});inference=false;
       if(res.destroyed)return;
       if(answer._neurx_backend_type!=='native-neurx'||typeof answer.model!=='string'||answer.model!==process.env.NEURX_MODEL)throw Error('backend identity mismatch');
       const validation=evidenceTools.validateAnalysis(answer.choices?.[0]?.message?.content||'',evidence);
       if(!validation.ok)throw Object.assign(Error('model output rejected'),{status:422});
-      const payload={tenant_id:identity.tenant,principal_id:identity.id,request_id:requestId,user_question:{classification:'UNVERIFIED_INPUT',value:body.question},evidence,model_identity:answer.model,backend_identity:answer._neurx_backend_type,analysis:validation.recommendations,recommendations:validation.recommendations,risks:[],assumptions:[],missing_information:evidence.missing_information,validation:{ok:true,method:'restricted_recommendation_schema'},human_approval:{status:'pending',actor:null}};
+      const observations=evidenceTools.verifiedObservations(evidence);
+      const payload={tenant_id:identity.tenant,principal_id:identity.id,request_id:requestId,observations,user_question:{classification:'UNVERIFIED_INPUT',value:body.question},evidence,model_identity:answer.model,backend_identity:answer._neurx_backend_type,analysis:validation.recommendations,recommendations:validation.recommendations,risks:validation.risks,assumptions:validation.hypotheses,missing_information:evidence.missing_information,validation:{ok:true,method:'restricted_recommendation_schema'},human_approval:{status:'pending',actor:null}};
       const line=JSON.stringify({id:requestId,method:'decisions.create',params:{payload},_wise_principal:identity.id});
       if(Buffer.byteLength(line)>8192)throw Object.assign(Error('evidence exceeds record limit'),{status:413});
       const saved=await internalRequest(res,line,identity);
       if(!saved.ok||saved.id!==requestId||!saved.result?.decision_id)throw Error('decision persistence failed');
-      if(!res.destroyed)res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({ok:true,result:{decision_id:saved.result.decision_id,evidence,analysis:validation.recommendations,validation:payload.validation}}));
+      if(!res.destroyed)res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({ok:true,result:{decision_id:saved.result.decision_id,evidence,observations,analysis:validation.recommendations,risks:validation.risks,hypotheses:validation.hypotheses,validation:payload.validation}}));
     }catch(err){if(!res.destroyed&&!res.writableEnded)res.writeHead(err.status||502).end(err.status===401?'unauthorized':err.status===422?'model output rejected':'evidence pipeline unavailable')}
     finally{if(inference&&client)client.cancel(requestId).catch(()=>{});res.removeListener('close',cancel);neurxActive--}
   });
@@ -258,9 +259,127 @@ function handleNeurxInference(req, res, identity) {
     }
   });
 }
+
+// Directories blocked for security — scanning would leak sensitive system data.
+const SCAN_BLOCKED = ['/proc', '/sys', '/dev', '/run/secrets'];
+
+function handleFilesScan(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const rawPath = url.searchParams.get('path') || '/app/shuwen/wise';
+  const maxFiles = Math.min(parseInt(url.searchParams.get('limit') || '8000', 10) || 8000, 20000);
+  const maxDepth = Math.min(parseInt(url.searchParams.get('depth') || '10', 10) || 10, 20);
+
+  const scanPath = path.normalize(rawPath);
+  if (!path.isAbsolute(scanPath)) {
+    return res.writeHead(400, {'content-type': 'application/json'}).end(JSON.stringify({error: 'path must be absolute'}));
+  }
+  if (SCAN_BLOCKED.some(b => scanPath === b || scanPath.startsWith(b + '/'))) {
+    return res.writeHead(403, {'content-type': 'application/json'}).end(JSON.stringify({error: 'path is restricted'}));
+  }
+
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache',
+    'connection': 'keep-alive',
+    'x-accel-buffering': 'no',
+    'access-control-allow-origin': '*',
+  });
+
+  let closed = false;
+  res.on('close', () => { closed = true; });
+
+  function send(event, data) {
+    if (!closed && !res.destroyed) {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+  }
+
+  const stats = {
+    files: 0, dirs: 0, bytes: 0, skipped: 0, startMs: Date.now(),
+    extCounts: {}, sizeBuckets: {'<1K':0,'1K-10K':0,'10K-100K':0,'100K-1M':0,'>1M':0},
+    largest: [], newest: [],
+  };
+
+  function bucket(size) {
+    if (size < 1024) return '<1K';
+    if (size < 10240) return '1K-10K';
+    if (size < 102400) return '10K-100K';
+    if (size < 1048576) return '100K-1M';
+    return '>1M';
+  }
+
+  async function scan(dir, depth) {
+    if (stats.files >= maxFiles || closed) return;
+    if (depth > maxDepth) return;
+    let entries;
+    try { entries = await fs.promises.readdir(dir, {withFileTypes: true}); }
+    catch { stats.skipped++; return; }
+
+    for (const entry of entries) {
+      if (stats.files >= maxFiles || closed) break;
+      const full = path.join(dir, entry.name);
+      if (SCAN_BLOCKED.some(b => full === b || full.startsWith(b + '/'))) continue;
+
+      if (entry.isDirectory()) {
+        stats.dirs++;
+        send('dir', {path: full, depth});
+        await scan(full, depth + 1);
+      } else if (entry.isFile() || entry.isSymbolicLink()) {
+        let size = 0, mtime = null;
+        try { const st = await fs.promises.stat(full); size = st.size; mtime = st.mtime.toISOString(); }
+        catch { stats.skipped++; continue; }
+
+        stats.files++;
+        stats.bytes += size;
+        const ext = path.extname(entry.name).toLowerCase() || '(none)';
+        stats.extCounts[ext] = (stats.extCounts[ext] || 0) + 1;
+        stats.sizeBuckets[bucket(size)]++;
+
+        // Track top 10 largest and 5 newest
+        const rec = {path: full, size, mtime, ext};
+        stats.largest = [...stats.largest, rec].sort((a,b) => b.size-a.size).slice(0, 10);
+        stats.newest = [...stats.newest, rec].sort((a,b) => (b.mtime||'') > (a.mtime||'') ? 1 : -1).slice(0, 5);
+
+        send('file', {path: full, size, ext, mtime});
+
+        if (stats.files % 200 === 0) {
+          send('progress', {files: stats.files, dirs: stats.dirs, bytes: stats.bytes, duration_ms: Date.now() - stats.startMs});
+        }
+      }
+    }
+  }
+
+  send('start', {path: scanPath, time: new Date().toISOString(), limit: maxFiles, depth: maxDepth});
+
+  scan(scanPath, 0).then(() => {
+    // Sort ext_counts by frequency
+    const extSorted = Object.entries(stats.extCounts).sort(([,a],[,b]) => b-a).slice(0, 20);
+    send('done', {
+      files: stats.files, dirs: stats.dirs, bytes: stats.bytes, skipped: stats.skipped,
+      duration_ms: Date.now() - stats.startMs,
+      ext_counts: Object.fromEntries(extSorted),
+      size_buckets: stats.sizeBuckets,
+      largest: stats.largest,
+      newest: stats.newest,
+    });
+    if (!closed) res.end();
+  }).catch(err => {
+    send('error', {message: err.message});
+    if (!closed) res.end();
+  });
+}
+
 const server = http.createServer((req,res) => {
   if (shuttingDown) return res.writeHead(503).end('shutting down');
-  if (req.method === 'GET' && req.url === '/dashboard') return res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}).end(fs.readFileSync(path.join(__dirname,'public/dashboard.html')));
+  const HTML_HEADERS = {'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"};
+  if (req.method === 'GET' && (req.url === '/' || req.url === '/files')) return res.writeHead(200, HTML_HEADERS).end(fs.readFileSync(path.join(__dirname,'public/files.html')));
+  if (req.method === 'GET' && req.url === '/dashboard') return res.writeHead(200, HTML_HEADERS).end(fs.readFileSync(path.join(__dirname,'public/dashboard.html')));
+  if (req.method === 'GET' && req.url === '/files') return res.writeHead(200, HTML_HEADERS).end(fs.readFileSync(path.join(__dirname,'public/files.html')));
+  if (req.method === 'GET' && req.url.startsWith('/api/v1/files/scan')) {
+    const identity = authenticate(req);
+    if (!identity) return res.writeHead(401, {'www-authenticate': 'Bearer'}).end('unauthorized');
+    return handleFilesScan(req, res, identity);
+  }
   if (req.method === 'GET' && req.url === '/healthz') return submit(res, '{"id":"healthz","method":"health.check","params":{}}');
   if (req.method === 'POST' && (req.url === '/api/v1/decisions/approve' || req.url === '/api/v1/decisions/reject')) {
     // Staged endpoint: service authentication does not confer human identity.

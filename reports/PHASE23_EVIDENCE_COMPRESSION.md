@@ -1,0 +1,7 @@
+# Phase 2.3 — Evidence compression
+
+**PASS (synthetic unit tests):** A model-facing `E1` identifier maps to the record-scoped full fingerprinted evidence package, including tenant, source table and record IDs. The prompt supplies reporting months, currency, all eight S-calculated current/prior/change/growth values, quality statuses, explicit null-as-missing, cost-classification and completeness limitations, an explicitly unverified user question, and a restricted output contract. Raw transaction IDs remain in the persisted evidence, not the model prompt. Numerical observations are taken from S, never from model-generated calculations.
+
+`python3 scripts/phase23_evidence_size.py` measured the same synthetic example before and after: 972 versus 696 UTF-8 bytes, 272 versus 184 local tokenizer tokens (chat wrapper excluded). These figures are not end-to-end latency measurements. The model-facing prompt has a 1536-byte UTF-8 budget; oversized inputs fail with HTTP 413 before model inference rather than being silently truncated. A byte budget is not an exact native-token count, and a prompt within it is not guaranteed to meet a latency target.
+
+**PENDING:** real-model acceptance of the final compact prompt and independent review of its semantic completeness and injection resistance. Only limited enumerated recommendations, risks and hypotheses are accepted; arbitrary numerical claims and unsupported references are rejected.

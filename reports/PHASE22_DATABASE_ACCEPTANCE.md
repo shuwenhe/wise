@@ -1,0 +1,7 @@
+# Phase 2.2 — Database acceptance
+
+**BLOCKED — authorized business database.** The local WISE service is inactive; `/etc/wise/wise.env` has no `WISE_DATABASE_URL`. No configured, authorized business connection was found in the inspected WISE service configuration. This does not prove that no business database exists elsewhere. No deployed business schema or source rows were inspected and no tenant ownership, currency consistency, periods or accounting classifications have been established for production.
+
+**PASS — disposable fixture only:** `make verify` creates isolated PostgreSQL test containers, applies migrations and exercises tenant-bound S financial calculations and decision isolation. These records are synthetic.
+
+For onboarding: identify the authorized database and data owner; obtain a read-only catalog inspection and source/accounting definitions; compare the deployed schema and RLS to `database/migrations`; provision a restricted login under `database/roles/wise_app.sql` with no superuser, bypass-RLS, table ownership or privileged-role membership; securely set `WISE_DATABASE_URL`, `WISE_TENANT_ID`, `WISE_CURRENCY`, `WISE_AUTH_MODE=api_key`, and a protected `WISE_API_KEYS_FILE`. Validate tenant ownership, currencies, period coverage and data completeness with the owner before making business claims. Never store or print credentials in this repository. Deployment and service changes require the authorized operator's normal process.

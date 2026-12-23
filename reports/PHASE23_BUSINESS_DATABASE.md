@@ -1,0 +1,5 @@
+# Phase 2.3 — Business database readiness
+
+**BLOCKED:** `/etc/wise/wise.env` exposes no `WISE_DATABASE_URL` key and `wise-server.service` is inactive. The inspected WISE deployment therefore provides no authorized business connection. This observation does not establish that no database exists elsewhere. No deployed business schema, owner, tenant rows, currencies, date semantics or accounting classifications were inspected.
+
+Onboarding requires an authorized database and source owner; a read-only catalog and RLS review against `database/migrations`; confirmation of reporting currency, dates, completeness and accounting policies; a restricted login granted `wise_app` without superuser, BYPASSRLS, ownership or privileged-role membership; and secure configuration of `WISE_DATABASE_URL`, `WISE_TENANT_ID`, `WISE_CURRENCY`, `WISE_AUTH_MODE=api_key` and a private `WISE_API_KEYS_FILE`. Do not store or print credentials in the repository. Deployment must follow the authorized operator's process.
