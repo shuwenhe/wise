@@ -11,16 +11,33 @@ ready=false
 for i in $(seq 1 60); do if docker exec "$container_id" pg_isready -q -U postgres; then ready=true; break; fi; sleep 1; done
 [[ "$ready" == true ]] || { echo 'PostgreSQL failed to start' >&2; exit 1; }
 docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/migrations/001_initial.sql" >/dev/null
+docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/migrations/002_financial_adjustments.sql" >/dev/null
+docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$root/database/roles/wise_app.sql" >/dev/null
 docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null <<'SQL'
 CREATE ROLE wise_worker LOGIN PASSWORD 'ephemeral-test-only' NOSUPERUSER NOBYPASSRLS;
-GRANT USAGE ON SCHEMA wise TO wise_worker;
-GRANT SELECT ON wise.financial_transactions TO wise_worker;
-GRANT INSERT ON wise.audit_logs TO wise_worker;
-INSERT INTO wise.companies(id,name) VALUES('00000000-0000-0000-0000-000000000001','test');
+GRANT wise_app TO wise_worker;
+INSERT INTO wise.companies(id,name) VALUES('00000000-0000-0000-0000-000000000001','test'),('00000000-0000-0000-0000-000000000002','other');
 INSERT INTO wise.financial_transactions(id,company_id,occurred_on,kind,amount,currency) VALUES
 ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','2026-12-01','revenue',150000.00,'CNY'),
-('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','2026-12-02','cost',90000.00,'CNY');
+('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','2026-12-02','cost',90000.00,'CNY'),
+('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','2026-11-01','revenue',100.00,'CNY'),
+('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','2026-11-02','revenue',-10.00,'CNY'),
+('10000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000002','2026-12-03','revenue',999999.00,'CNY');
+SET ROLE wise_worker;
+DO $$ BEGIN IF (SELECT count(*) FROM wise.financial_transactions) <> 0 THEN RAISE EXCEPTION 'missing tenant leaked data'; END IF; END $$;
+BEGIN;
+SELECT set_config('wise.tenant_id','00000000-0000-0000-0000-000000000001',true);
+DO $$ BEGIN IF (SELECT count(*) FROM wise.financial_transactions) <> 4 THEN RAISE EXCEPTION 'role tenant isolation failed'; END IF; BEGIN UPDATE wise.financial_transactions SET amount=0; RAISE EXCEPTION 'role update allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
+ROLLBACK;
+RESET ROLE;
 SQL
 port=$(docker port "$container_id" 5432/tcp | sed -n 's/.*://p' | head -1)
 export WISE_DATABASE_URL="postgresql://wise_worker:ephemeral-test-only@127.0.0.1:$port/postgres"
+export WISE_TEST_SUPERUSER_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/postgres"
+node "$root/tests/db/worker-security.test.js"
 node "$root/tests/db/worker.test.js"
+node "$root/tests/db/transaction-timeout.test.js"
+node "$root/tests/db/finance-http.test.js"
+count=$(docker exec "$container_id" psql -X -U postgres -d postgres -Atc "SELECT count(*) FROM wise.audit_logs WHERE company_id = '00000000-0000-0000-0000-000000000001' AND action = 'finance.gross_profit'")
+[[ "$count" -ge 3 ]] || { echo "missing tenant audit records" >&2; exit 1; }
+echo "tenant audit persistence: PASS"

@@ -39,7 +39,7 @@ function stopWorker(worker) {
 function startWorker() {
   if (shuttingDown || child) return;
   const dbEnabled = Boolean(process.env.WISE_DATABASE_URL);
-  const sEnv = {...process.env}; delete sEnv.WISE_DATABASE_URL;
+  const sEnv = {...process.env, WISE_DB_READY:dbEnabled?'1':'0'}; delete sEnv.WISE_DATABASE_URL;
   const worker = spawn(binary, [], {stdio:dbEnabled?['pipe','pipe','inherit','pipe']:['pipe','pipe','inherit'],env:sEnv});
   if (dbEnabled) {
     const db = spawn(process.execPath,[path.resolve(__dirname,'../postgres/worker.js')],{stdio:['pipe','pipe','inherit'],env:process.env});

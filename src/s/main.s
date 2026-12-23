@@ -5,6 +5,7 @@ extern "intrinsic" func __host_byte_at(string text, int index) int
 extern "intrinsic" func __host_slice(string text, int start, int end) string
 extern "intrinsic" func __int_to_string(int value) string
 extern "intrinsic" func __crypto_random(int count) int[]
+extern "intrinsic" func runtime_env_get(string key, string fallback) string
 func getbyte(string s, int i) int { return __host_byte_at(s,i) }
 func ws(string s, int i) int {
   while i < len(s) && (getbyte(s,i) == 32 || getbyte(s,i) == 9 || getbyte(s,i) == 13 || getbyte(s,i) == 10) { i = i + 1 }
@@ -79,7 +80,7 @@ func utf8valid(string s) bool {
   }
   return true
 }
-func response(string s, string instance) string {
+func response(string s, string instance, int sequence) string {
   if !utf8valid(s) { return "{\"id\":null,\"ok\":false,\"error\":\"invalid_request\"}\n" }
   end := value(s,0,0)
   if end < 0 || ws(s,end) != len(s) || getbyte(s,ws(s,0)) != 123 { return "{\"id\":null,\"ok\":false,\"error\":\"invalid_request\"}\n" }
@@ -89,6 +90,7 @@ func response(string s, string instance) string {
   ids := 0
   methods := 0
   params := 0
+  param_value := ""
   valid := true
   i = ws(s,i)
   while getbyte(s,i) != 125 {
@@ -101,11 +103,12 @@ func response(string s, string instance) string {
     v := __host_slice(s,start,i)
     if key == "\"id\"" { ids = ids+1; if getbyte(s,start) != 34 { valid = false } else { id = v } }
     if key == "\"method\"" { methods = methods+1; method = v }
-    if key == "\"params\"" { params = params+1; if getbyte(s,start) != 123 { valid = false } }
+    if key == "\"params\"" { params = params+1; param_value = v; if getbyte(s,start) != 123 { valid = false } }
     i = ws(s,i)
     if getbyte(s,i) == 44 { i = ws(s,i+1) }
   }
   if !valid || ids != 1 || methods != 1 || params != 1 { return "{\"id\":"+id+",\"ok\":false,\"error\":\"invalid_request\"}\n" }
+  if method == "\"finance.gross_profit\"" { return finance(id,param_value,sequence) }
   if method != "\"health.check\"" { return "{\"id\":"+id+",\"ok\":false,\"error\":\"method_not_found\"}\n" }
   return "{\"id\":"+id+",\"ok\":true,\"result\":{\"status\":\"healthy\",\"service\":\"wise\",\"runtime\":\"S\",\"build_version\":\"1.0.0\",\"process_instance_id\":\""+instance+"\"}}\n"
 }
@@ -122,12 +125,13 @@ func main() int {
   while j < len(random) { instance = instance + __int_to_string(random[j]) + "-"; j = j+1 }
   line := ""
   oversized := false
+  sequence := 0
   while true {
     b := __sys_read_string(0,1)
     if len(b) == 0 { if len(line) > 0 || oversized { if writeall("{\"id\":null,\"ok\":false,\"error\":\"unterminated_request\"}\n") != 0 { return 1 } }; return 0 }
     if getbyte(b,0) == 10 {
       out := "{\"id\":null,\"ok\":false,\"error\":\"request_too_large\"}\n"
-      if !oversized { out = response(line,instance) }
+      if !oversized { sequence = sequence+1; out = response(line,instance,sequence) }
       if writeall(out) != 0 { return 1 }
       line = ""; oversized = false
     } else if !oversized { if len(line) >= 8192 { oversized = true; line = "" } else { line = line+b } }
